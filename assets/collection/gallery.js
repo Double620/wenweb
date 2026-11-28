@@ -15,6 +15,23 @@
   let current = 0;
   let opener;
 
+  // Wait for the actual gallery area to approach the viewport before requesting
+  // full-size images. Native lazy loading alone may fetch far below the fold.
+  const pending = new WeakMap();
+  const photoObserver = 'IntersectionObserver' in window
+    ? new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const item = pending.get(entry.target);
+          if (item) {
+            item.image.src = item.url;
+            pending.delete(entry.target);
+          }
+          photoObserver.unobserve(entry.target);
+        }
+      }, {rootMargin: '240px', threshold: 0})
+    : null;
+
   function setZoom(zoomed) {
     resize.setAttribute('aria-pressed', String(zoomed));
     resize.setAttribute('aria-label', zoomed ? '适应屏幕' : '放大图片');
@@ -52,11 +69,17 @@
     image.loading = 'lazy';
     image.decoding = 'async';
     image.alt = photo.alt || '';
-    image.src = pathFor(photo.thumb || photo.src);
+    const imageUrl = pathFor(photo.thumb || photo.src);
     image.draggable = false;
     button.append(image);
     button.addEventListener('click', () => openPhoto(index, button));
     (photo.height > photo.width ? rail : wall).append(button);
+    if (photoObserver) {
+      pending.set(button, {image, url: imageUrl});
+      photoObserver.observe(button);
+    } else {
+      image.src = imageUrl;
+    }
   });
 
   resize.addEventListener('click', () => setZoom(resize.getAttribute('aria-pressed') !== 'true'));
