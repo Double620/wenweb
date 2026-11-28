@@ -15,20 +15,67 @@
   let current = 0;
   let opener;
 
-  // Wait for the actual gallery area to approach the viewport before requesting
-  // full-size images. Native lazy loading alone may fetch far below the fold.
+  // Fetch and decode only two gallery images at a time, starting near the viewport.
+  // The full PNG remains reserved for the viewer (or a failed preview fallback).
   const pending = new WeakMap();
+  const queue = [];
+  const maxConcurrent = 2;
+  let active = 0;
+
+  function loadPreview(item) {
+    const {image, url, fallback} = item;
+    return new Promise(resolve => {
+      let retried = false;
+      function finish() {
+        image.removeEventListener('load', loaded);
+        image.removeEventListener('error', failed);
+        resolve();
+      }
+      function loaded() {
+        if (typeof image.decode === 'function') {
+          image.decode().then(finish, finish);
+        } else {
+          finish();
+        }
+      }
+      function failed() {
+        if (!retried && fallback && fallback !== url) {
+          retried = true;
+          image.src = fallback;
+        } else {
+          finish();
+        }
+      }
+      image.addEventListener('load', loaded);
+      image.addEventListener('error', failed);
+      // IntersectionObserver already handles lazy loading; do not let native
+      // lazy loading stall a queued request outside the viewport.
+      image.loading = 'eager';
+      image.src = url;
+    });
+  }
+  function pumpQueue() {
+    while (active < maxConcurrent && queue.length) {
+      const item = queue.shift();
+      active++;
+      loadPreview(item).finally(() => {
+        active--;
+        pumpQueue();
+      });
+    }
+  }
   const photoObserver = 'IntersectionObserver' in window
     ? new IntersectionObserver(entries => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           const item = pending.get(entry.target);
           if (item) {
-            item.image.src = item.url;
+            queue.push(item);
             pending.delete(entry.target);
           }
           photoObserver.unobserve(entry.target);
         }
+        pumpQueue();
       }, {rootMargin: '240px', threshold: 0})
     : null;
 
@@ -78,11 +125,23 @@
     button.addEventListener('click', () => openPhoto(index, button));
     (photo.height > photo.width ? rail : wall).append(button);
     if (photoObserver) {
-      pending.set(button, {image, url: imageUrl});
+      pending.set(button, {image, url: imageUrl, fallback: pathFor(photo.src)});
       photoObserver.observe(button);
     } else {
       image.src = imageUrl;
     }
+  });
+
+  // The preview and original may have different pixel dimensions.
+  largeImage.addEventListener('load', () => {
+    const photo = ordered[current];
+    if (!photo || largeImage.currentSrc !== pathFor(photo.src) ||
+        !largeImage.naturalWidth || !largeImage.naturalHeight) return;
+    const w = largeImage.naturalWidth, h = largeImage.naturalHeight;
+    largeImage.width = w;
+    largeImage.height = h;
+    resize.style.setProperty('--ratio', w / h);
+    resize.style.setProperty('--natural-width', w + 'px');
   });
 
   resize.addEventListener('click', () => setZoom(resize.getAttribute('aria-pressed') !== 'true'));
