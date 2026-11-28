@@ -61,11 +61,14 @@
     button.type = 'button';
     button.className = 'photo';
     button.style.setProperty('--ratio', photo.width / photo.height);
+    // Reserve the correct image area even before the deferred src is assigned.
+    button.style.aspectRatio = photo.width + ' / ' + photo.height;
     button.setAttribute('aria-haspopup', 'dialog');
     button.setAttribute('aria-label', '查看大图，' + (photo.alt || '收藏图片'));
     const image = document.createElement('img');
     image.width = photo.width;
     image.height = photo.height;
+    image.style.aspectRatio = 'auto ' + photo.width + ' / ' + photo.height;
     image.loading = 'lazy';
     image.decoding = 'async';
     image.alt = photo.alt || '';
