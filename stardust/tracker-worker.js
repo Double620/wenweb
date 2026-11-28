@@ -2,8 +2,8 @@ let detector;
 self.onmessage=async ({data})=>{
   try{
     if(data.type==='load'){
-      const {createTracker}=await import('./hands.js');
-      detector=await createTracker();
+      const {createTracker}=await import('./tracker-assets.js');
+      detector=await createTracker(data.assets);
       self.postMessage({type:'ready'});
     }else if(data.frame){
       try {

@@ -15,68 +15,90 @@
   let current = 0;
   let opener;
 
-  // Fetch and decode only two gallery images at a time, starting near the viewport.
-  // The full PNG remains reserved for the viewer (or a failed preview fallback).
-  const pending = new WeakMap();
-  const queue = [];
-  const maxConcurrent = 2;
+  const constrained = navigator.connection?.saveData ||
+    /(^|-)2g$/.test(navigator.connection?.effectiveType || '');
+  const margin = constrained ? 0 : 320;
+  const waiting = new Map();
   let active = 0;
 
-  function loadPreview(item) {
-    const {image, url, fallback} = item;
+  function sourceSet(value) {
+    return value.split(',').map(candidate => {
+      const [file, width] = candidate.trim().split(/\s+/);
+      return pathFor(file) + ' ' + width;
+    }).join(', ');
+  }
+  function setWidth(image, width) {
+    if (width <= 0) return;
+    const size = Math.ceil(width) + 'px';
+    image.sizes = size;
+    const source = image.previousElementSibling;
+    if (source?.tagName === 'SOURCE') source.sizes = size;
+  }
+  const sizeObserver = 'ResizeObserver' in window && new ResizeObserver(entries => {
+    for (const entry of entries) setWidth(entry.target.querySelector('img'), entry.contentRect.width);
+  });
+
+  function loadPreview(button, photo, visible) {
+    const image = button.querySelector('img');
+    const fallback = pathFor(photo.thumb || photo.src);
+    const picture = image.parentElement;
     return new Promise(resolve => {
-      let retried = false;
       function finish() {
-        image.removeEventListener('load', loaded);
-        image.removeEventListener('error', failed);
+        image.onload = image.onerror = null;
         resolve();
       }
-      function loaded() {
-        if (typeof image.decode === 'function') {
-          image.decode().then(finish, finish);
+      image.onload = () => image.decode ? image.decode().then(finish, finish) : finish();
+      image.onerror = () => {
+        if (picture.querySelector('source')) {
+          picture.querySelector('source').remove();
+        } else if (image.hasAttribute('srcset') && image.currentSrc !== fallback) {
+          image.removeAttribute('srcset');
         } else {
           finish();
         }
-      }
-      function failed() {
-        if (!retried && fallback && fallback !== url) {
-          retried = true;
-          image.src = fallback;
-        } else {
-          finish();
-        }
-      }
-      image.addEventListener('load', loaded);
-      image.addEventListener('error', failed);
-      // IntersectionObserver already handles lazy loading; do not let native
-      // lazy loading stall a queued request outside the viewport.
+      };
+      image.fetchPriority = visible ? 'auto' : 'low';
       image.loading = 'eager';
-      image.src = url;
+      if (photo.avif) {
+        const source = document.createElement('source');
+        source.type = 'image/avif';
+        picture.prepend(source);
+        setWidth(image, button.clientWidth);
+        source.srcset = sourceSet(photo.avif);
+      }
+      setWidth(image, button.clientWidth);
+      if (photo.webp) image.srcset = sourceSet(photo.webp);
+      image.src = fallback;
+      if (sizeObserver && (photo.webp || photo.avif)) sizeObserver.observe(button);
     });
   }
   function pumpQueue() {
-    while (active < maxConcurrent && queue.length) {
-      const item = queue.shift();
+    while (active < (constrained ? 1 : 2) && waiting.size) {
+      let closest, distance = Infinity;
+      for (const button of waiting.keys()) {
+        const rect = button.getBoundingClientRect();
+        const gap = Math.max(0, rect.top - innerHeight, -rect.bottom, rect.left - innerWidth, -rect.right);
+        if (rect.width && gap <= margin && gap < distance) {
+          closest = button;
+          distance = gap;
+        }
+      }
+      if (!closest) break;
+      const photo = waiting.get(closest);
+      waiting.delete(closest);
+      photoObserver?.unobserve(closest);
       active++;
-      loadPreview(item).finally(() => {
-        active--;
-        pumpQueue();
-      });
+      loadPreview(closest, photo, distance === 0).finally(() => { active--; pumpQueue(); });
     }
   }
   const photoObserver = 'IntersectionObserver' in window
     ? new IntersectionObserver(entries => {
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          const item = pending.get(entry.target);
-          if (item) {
-            queue.push(item);
-            pending.delete(entry.target);
-          }
-          photoObserver.unobserve(entry.target);
+          if (entry.isIntersecting) waiting.set(entry.target, ordered[entry.target.dataset.index]);
+          else waiting.delete(entry.target);
         }
         pumpQueue();
-      }, {rootMargin: '240px', threshold: 0})
+      }, {rootMargin: margin + 'px'})
     : null;
 
   function setZoom(zoomed) {
@@ -119,16 +141,17 @@
     image.loading = 'lazy';
     image.decoding = 'async';
     image.alt = photo.alt || '';
-    const imageUrl = pathFor(photo.thumb || photo.src);
+    const picture = document.createElement('picture');
     image.draggable = false;
-    button.append(image);
+    picture.append(image);
+    button.append(picture);
+    button.dataset.index = index;
     button.addEventListener('click', () => openPhoto(index, button));
     (photo.height > photo.width ? rail : wall).append(button);
     if (photoObserver) {
-      pending.set(button, {image, url: imageUrl, fallback: pathFor(photo.src)});
       photoObserver.observe(button);
     } else {
-      image.src = imageUrl;
+      loadPreview(button, photo, true);
     }
   });
 

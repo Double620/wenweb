@@ -1,7 +1,6 @@
 import {SCENES} from './geometry.js';
 import {createEngine} from './engine.js';
 import {createInput} from './input.js';
-import {createTracker} from './hands.js';
 
 const el=id=>document.getElementById(id);
 const engine=createEngine(el('field'));
@@ -77,7 +76,7 @@ el('hidePreview').onclick=()=>{el('showPreview').checked=false;cameraUI();};
 function stopCamera(){
   const old=session;session=null;
   if(old){
-    clearTimeout(old.loadTimeout);old.worker?.terminate();old.rejectWorker?.(Error('Stopped'));
+    old.controller.abort();clearTimeout(old.loadTimeout);old.worker?.terminate();old.rejectWorker?.(Error('Stopped'));
     old.tracker?.close();old.stream?.getTracks().forEach(t=>t.stop());
   }
   video.pause();video.srcObject=null;input.clearHands();cameraUI();
@@ -92,15 +91,17 @@ async function loadRecognition(s){
     try{
       await new Promise((resolve,reject)=>{
         s.rejectWorker=reject;
-        const w=s.worker=new Worker('./tracker-worker.js');
+        const w=s.worker=new Worker('./tracker-worker.js?v=2');
+        s.loadTimeout=setTimeout(()=>reject(Error('Worker initialization stalled')),30000);
         w.onerror=()=>reject(Error('Worker unavailable'));
         w.onmessage=({data})=>{
           if(data.type==='ready')resolve();
           if(data.type==='error')reject(Error(data.message));
         };
-        w.postMessage({type:'load'});
+        w.postMessage({type:'load',assets:s.assets});
       });
       if(session!==s)return;
+      clearTimeout(s.loadTimeout);
       s.rejectWorker=null;
       s.worker.onmessage=({data})=>{
         if(data.type==='hands')dispatchHands(s,data.landmarks);
@@ -109,11 +110,14 @@ async function loadRecognition(s){
       s.worker.onerror=()=>runtimeFailure(s);
       return;
     }catch(error){
-      s.worker?.terminate();s.worker=null;s.rejectWorker=null;
+      clearTimeout(s.loadTimeout);s.worker?.terminate();s.worker=null;s.rejectWorker=null;
       if(session!==s)throw error;
     }
   }
-  const tracker=await createTracker();
+  s.loadTimeout=setTimeout(()=>{
+    if(session===s&&!s.ready){stopCamera();message('手部识别初始化超时，可重新开启摄像头。');}
+  },45000);
+  const tracker=await s.createTracker(s.assets);
   if(session!==s){tracker.close();return;}
   s.tracker=tracker;
 }
@@ -122,7 +126,7 @@ async function runtimeFailure(s){
   if(!s.worker){stopCamera();message('手势识别已中断，可重新开启摄像头。');return;}
   s.worker.terminate();s.worker=null;s.busy=true;
   try{
-    const tracker=await createTracker();
+    const tracker=await s.createTracker(s.assets);
     if(s!==session){tracker.close();return;}
     s.tracker=tracker;s.busy=false;
   }catch{if(s===session){stopCamera();message('手势识别暂时不可用，仍可用鼠标或触屏操控。');}}
@@ -141,16 +145,28 @@ async function capture(s,time){
 button.onclick=async()=>{
   if(session){stopCamera();el('notice').hidden=true;return;}
   if(!navigator.mediaDevices?.getUserMedia){message('此浏览器无法调用摄像头，仍可用鼠标或触屏操控。');return;}
-  const s=session={ready:false,busy:false,lastTime:0,videoTime:-1};cameraUI();
+  const s=session={controller:new AbortController(),ready:false,busy:false,lastTime:0,videoTime:-1};cameraUI();
   message('请允许使用前置摄像头。',0);
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}}});
     if(session!==s){stream.getTracks().forEach(t=>t.stop());return;}
     s.stream=stream;video.srcObject=stream;
     stream.getVideoTracks()[0].addEventListener('ended',()=>{if(s===session){stopCamera();message('摄像头已断开。');}},{once:true});
-    await video.play();if(s!==session)return;
-    message('正在加载手部识别模型…',0);
-    s.loadTimeout=setTimeout(()=>{if(session===s&&!s.ready){stopCamera();message('模型加载超时，可重试或继续用鼠标、触屏体验。');}},80000);
+    message('正在准备手部识别资源…',0);
+    const {prepareTracker,createTracker}=await import('./tracker-assets.js');
+    if(session!==s)return;
+    let received=0, lastUpdate=0;
+    const report=bytes=>{
+      received+=bytes;
+      if(session===s && performance.now()-lastUpdate>250){
+        lastUpdate=performance.now();
+        message('正在下载手部识别资源 · '+(received/1000000).toFixed(1)+' MB',0);
+      }
+    };
+    const [assets]=await Promise.all([prepareTracker(s.controller.signal,report),video.play()]);
+    if(session!==s)return;
+    s.assets=assets;s.createTracker=createTracker;
+    message('正在初始化手部识别…',0);
     await loadRecognition(s);if(s!==session)return;
     clearTimeout(s.loadTimeout);s.ready=true;cameraUI();message('摄像头已开启，将手掌放进画面。');
   }catch(e){

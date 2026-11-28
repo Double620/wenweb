@@ -68,5 +68,10 @@
       <p class="fine">交互参考 <a href="https://github.com/Wlarskog/gesture-particles" target="_blank" rel="noopener">Gesture Particles</a> · <a href="./LICENSE-gesture-particles.txt" target="_blank" rel="noopener">MIT</a>。手部识别使用 <a href="https://github.com/google-ai-edge/mediapipe" target="_blank" rel="noopener">MediaPipe</a> · <a href="./vendor/LICENSE" target="_blank" rel="noopener">Apache 2.0</a>。</p>
     </section>
   </dialog>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2"></script>
+<script>
+if ('serviceWorker' in navigator && isSecureContext) {
+  addEventListener('load', () => navigator.serviceWorker.register('../journal-sw.js', {updateViaCache: 'none'}).catch(() => {}));
+}
+</script>
 </body></html>

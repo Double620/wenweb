@@ -34,6 +34,7 @@
   min-width: 0;
   cursor: zoom-in;
   line-height: 0;
+  content-visibility: auto;
 }
 #home-photos .photo:focus-visible { outline-offset: -4px; }
 #home-photos .portrait-strip .photo {
@@ -41,6 +42,7 @@
   height: var(--portrait-height);
   width: calc(var(--portrait-height) * var(--ratio));
 }
+#home-photos .photo picture { display: block; }
 #home-photos .photo img { display: block; width: 100%; height: auto; }
 #home-photos .wallpapers {
   container-type: inline-size;
