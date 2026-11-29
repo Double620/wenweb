@@ -233,3 +233,12 @@ svg.neural{display:block;width:100%;height:auto}
 #events{max-height:34rem;overflow:auto;scrollbar-width:thin}
 
 .journal-return{max-width:1420px;margin:0 auto;padding:0 20px 24px;text-align:center}.journal-return a{color:var(--muted);font-size:.86rem;text-decoration:underline;text-underline-offset:4px}.journal-return a:hover{color:var(--accent)}
+.dot.wolf{background:#a3c8d1}.dot.raven{background:#b997d1}.dot.deer{background:#d5ae72}
+.follow{display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--divider);padding:.7rem 1rem}
+.follow[hidden]{display:none}.follow>div{flex:1;min-width:0}.follow b,.follow span{display:block}
+.follow b,.choice-now strong{color:var(--accent)}.follow span,.temper,.follow button{font-size:.85rem}
+.follow button{padding:.4rem;white-space:nowrap;color:var(--soft)}.follow button:hover{color:var(--accent)}
+.choice-now{border-left:3px solid var(--accent);padding:.35rem .7rem;margin:.85rem 0}
+.temper{display:flex;flex-wrap:wrap;gap:.5rem}.temper span{background:#26382b;padding:.22rem .55rem;border-radius:4px}
+.tabs{flex-wrap:wrap}.data-row small{color:var(--muted);white-space:nowrap}
+@media(max-width:480px){.tabs button{padding:.42rem .38rem}.follow{padding:.5rem .6rem;gap:.25rem}}

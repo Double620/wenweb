@@ -73,10 +73,15 @@
       ctx.fillStyle = colors[Number(pixel)-1] || colors[0];
       ctx.fillRect(x+left+(walking ? x<8 ? 1 : -1 : 0),top+y,1,1);
     }));
+    if(tick&&(key==='bird'||key==='raven')){
+      ctx.fillStyle=colors[0];ctx.fillRect(4,3,3,6);ctx.fillRect(3,2,2,3);
+      ctx.fillStyle=colors[2];ctx.fillRect(4,3,1,3);ctx.fillRect(5,5,2,3);
+    }
     cache.set(id,sheet);
     return sheet;
   }
   Object.assign(palettes, {
+    raven:['#181d2b','#39374d','#514b68','#827596','#c1b8c9','#efdcaa'],
     bird:['#2b3549','#465d8a','#718dc2','#acc7ed','#ffc363','#f9e5d9'],
     berries:['#37342b','#587540','#8fb150','#ab3946','#e96b64','#ffc997'],
     paw:['#243e2c','#528264','#81b586','#a9dba1','#d5efbd','#eff7d8'],
@@ -84,6 +89,11 @@
     dna:['#42374d','#66527d','#a786c8','#c5a3dd','#dfcaed','#f1e8f4']
   });
   Object.assign(tiles, {
+    raven:[
+      '        1111   ','       133341  ','      13333111 ','     1334331551',
+      '  111334443111 ',' 13333344331   ','13322233331    ','1122233331     ',
+      '  1122221      ','    12121      ','    111111     '
+    ],
     bird:[
       '       11 1     ','      13331     ','     1334341    ','    13444311    ',
       '   1333444151   ','1133322444551   ','13434333341     ',' 1333333441     ',
