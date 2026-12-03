@@ -13,3 +13,11 @@ dialog{margin:auto max(var(--pad),calc((100vw - 1500px)/2)) auto auto;max-height
 @media(max-width:650px){:root{--pad:16px}header{height:72px;gap:4px}.brand{gap:7px}.brand>div{display:block}.brand h1{font-size:29px}.brand span{display:block;border:0;padding:2px 0 0;font-size:10px;letter-spacing:.13em}.mark{width:30px;height:33px}.camera{padding:0 9px;min-height:36px;gap:4px;font-size:13px}.camera svg{width:15px}nav{gap:1px}.tool{width:32px;height:36px}.tool svg{width:17px}.divider{display:none}.back{top:82px;font-size:12px;gap:6px}.caption{bottom:192px}.caption h2{font-size:35px;margin:4px 0 6px}.caption p{font-size:13px}.scene-en{font-size:11px}.dock{width:calc(100% - 24px);padding:10px 9px 9px;bottom:54px}.scenes{gap:4px}.scene{height:56px}.scene span{font-size:12px}.dockhead{margin-bottom:7px}.stats,.mode{gap:5px}footer{height:39px;bottom:env(safe-area-inset-bottom,0)}.dock{bottom:calc(49px + env(safe-area-inset-bottom,0px))}.preview{bottom:auto;top:112px;right:var(--pad);width:100px;height:75px}.notice{top:112px;max-width:92%}dialog{margin:auto}.stats i{margin:0 3px}}
 @media(max-width:360px){.brand span{letter-spacing:0}.brand h1{font-size:24px}.mark{width:23px}.tool{width:28px}.camera{padding:0 6px}.caption{bottom:177px}}
 @media(max-height:600px) and (min-aspect-ratio:1/1){header{height:48px}.brand h1{font-size:28px}.mark{width:31px;height:31px}.back{top:53px}.dock{width:min(455px,62vw);left:auto;right:var(--pad);transform:none;bottom:39px;padding:8px}.dockhead{margin-bottom:4px}.scene{height:40px}.caption{bottom:56px}.caption h2{font-size:28px}.caption p{max-width:29vw}.preview{top:85px;bottom:auto;width:100px;height:75px}.camera{min-height:32px}footer{height:31px}.notice{top:62px}}
+
+#lab{background:#000}
+.sky{transition:opacity 1.85s ease-in-out}
+#lab.collapse .sky{opacity:0}
+.camera,.tool,.scene{transition:background-color .18s,border-color .18s,transform .18s}
+.camera:active,.tool:active,.scene:active{transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){.camera,.tool,.scene{transition:none}}
+@media(max-height:470px) and (orientation:landscape){.caption p{display:none}.notice{max-width:60vw}}

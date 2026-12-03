@@ -8,6 +8,7 @@ export function createInput(engine, ink, onGesture){
   let goal={...f,hand:[0,0,0,0],wind:[0,0],trail:[0,0]}, zoom=1;
   let lastPoint=null, lastStorm=-Infinity, lastInk=0, strokes=[], contacts=new Map(),pinch=null;
   let mode='',lastHand=0, previousPalm=null, handSpan=null,first=null,holdTimer=0,hold=false,tapUntil=0;
+  let handedness='',stableKind='idle',candidate='',since=0,filtered=null,spanTime=0;
   const notify=name=>{if(mode!==name){mode=name;onGesture(name);}};
   function clean(){
     tapUntil=0;goal.hand[2]=goal.hand[3]=0;goal.trail=[0,0];lastPoint=null;first=null;hold=false;clearTimeout(holdTimer);
@@ -20,7 +21,7 @@ export function createInput(engine, ink, onGesture){
     const vx=fresh?(px-lastPoint.px)/dt:0,vy=fresh?(py-lastPoint.py)/dt:0;
     goal.hand=[px,py,kind==='spread'?strength:0,kind==='pull'?strength:0];
     goal.trail=kind==='trail'?[clamp(vx,-3,3),clamp(vy,-3,3)]:[0,0];
-    if(kind==='trail'&&t-lastInk>14){
+    if(kind==='trail'&&t-lastInk>10){
       strokes.push({x,y,t,join:!!fresh&&lastPoint.kind===kind&&t-lastInk<120}); lastInk=t;
     }
     if(allowWind&&fresh&&Math.hypot(vx,vy)>3.8&&t-lastStorm>620&&Math.hypot(px-lastPoint.px,py-lastPoint.py)>.095){
@@ -64,28 +65,48 @@ export function createInput(engine, ink, onGesture){
   canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=clamp(zoom*Math.exp(-clamp(e.deltaY,-100,100)*.0025),.52,1.85);},{passive:false});
   function clearHands(){
     if(lastHand)clean();
-    lastHand=0;previousPalm=null;handSpan=null;
+    lastHand=0;previousPalm=null;handSpan=null;filtered=null;stableKind=candidate=handedness='';
   }
-  function hands(landmarks,aspect){
-    if(!landmarks.length){if(performance.now()-lastHand>170)clearHands();return;}
+  function hands(landmarks,aspect,labels=[]){
+    if(!landmarks.length){if(performance.now()-lastHand>180)clearHands();return;}
     if(contacts.size)return;
     const time=performance.now();
-    if(!lastHand||time-lastHand>300){lastPoint=null;previousPalm=null;handSpan=null;}
-    let hand=landmarks.map(p=>describeHand(p,aspect));
-    if(previousPalm)hand.sort((a,b)=>distance(previousPalm,a.palm)-distance(previousPalm,b.palm));
-    const main=hand[0];previousPalm=main.palm;
-    const p=main.pointing?main.tip:main.palm;
-    const kind=main.pointing?'trail':main.spread>.09?'spread':main.pull>.09?'pull':'idle';
-    if(lastPoint&&lastPoint.kind!==kind)lastPoint=null;
-    move((1-p.x)*innerWidth,p.y*innerHeight,kind,Math.max(main.spread,main.pull),true);
+    if(!lastHand||time-lastHand>300){clearHands();lastPoint=null;}
+    const dt=Math.min(.18,Math.max(.016,(time-lastHand)/1000));
+    const hand=landmarks.map((points,i)=>({...describeHand(points,aspect),label:labels[i]||''}));
+    if(previousPalm){
+      const cost=h=>Math.hypot((h.palm.x-previousPalm.x)*aspect,h.palm.y-previousPalm.y)
+        +(handedness&&h.label&&handedness!==h.label?.16:0);
+      hand.sort((a,b)=>cost(a)-cost(b));
+    }
+    const main=hand[0];
+    if(previousPalm&&Math.hypot((main.palm.x-previousPalm.x)*aspect,main.palm.y-previousPalm.y)>.34){
+      lastPoint=null;filtered=null;candidate=stableKind='idle';
+    }
+    previousPalm=main.palm;handedness=main.label;
+    const raw=main.pointing?'trail':main.openness>(stableKind==='spread'?.51:.59)?'spread':
+      main.openness<(stableKind==='pull'?.46:.39)?'pull':'idle';
+    if(raw!==candidate){candidate=raw;since=time;}
+    if(candidate!==stableKind&&time-since>=45){
+      stableKind=candidate;lastPoint=null;filtered=null;
+    }
+    const point=stableKind==='trail'?main.tip:main.palm;
+    if(!filtered)filtered={x:point.x,y:point.y};
+    const motion=Math.hypot((point.x-filtered.x)*aspect,point.y-filtered.y)/Math.max(.04,main.scale);
+    const rate=1-Math.exp(-dt*(9+Math.min(28,motion*36)));
+    filtered.x+=(point.x-filtered.x)*rate;filtered.y+=(point.y-filtered.y)*rate;
+    move((1-filtered.x)*innerWidth,filtered.y*innerHeight,stableKind||'idle',Math.max(main.spread,main.pull),hand.length===1);
     if(hand.length===2){
       const other=hand[1].palm,span=Math.hypot((main.palm.x-other.x)*aspect,main.palm.y-other.y);
-      if(!handSpan)handSpan={distance:Math.max(.08,span),zoom};
-      zoom=clamp(handSpan.zoom*span/handSpan.distance,.52,1.85);notify('双手缩放');
-    }else handSpan=null;
+      if(!handSpan||time-spanTime>240)handSpan={distance:Math.max(.08,span),filtered:span,zoom};
+      handSpan.filtered+=(span-handSpan.filtered)*(1-Math.exp(-dt*10));
+      const desired=clamp(handSpan.zoom*handSpan.filtered/handSpan.distance,.52,1.85);
+      if(Math.abs(desired-zoom)>.012)zoom=desired;
+      spanTime=time;notify('双手缩放');
+    }else if(time-spanTime>240)handSpan=null;
     lastHand=time;
   }
-  let inkWidth=0, inkHeight=0;
+  let inkWidth=0, inkHeight=0, hadInk=false;
   function tick(dt){
     const rate=1-Math.exp(-dt*15), now=performance.now();
     if(tapUntil&&now>tapUntil)clean();
@@ -102,13 +123,14 @@ export function createInput(engine, ink, onGesture){
       const dpr=Math.min(devicePixelRatio||1,1.5);inkWidth=innerWidth;inkHeight=innerHeight;
       ink.width=Math.round(inkWidth*dpr);ink.height=Math.round(inkHeight*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
     }
-    ctx.clearRect(0,0,inkWidth,inkHeight);
+    if(hadInk)ctx.clearRect(0,0,inkWidth,inkHeight);
+    hadInk=strokes.length>0;
     while(strokes.length&&now-strokes[0].t>1250)strokes.shift();
     ctx.lineCap='round';ctx.globalCompositeOperation='lighter';
     for(let i=1;i<strokes.length;i++){
       const p=strokes[i-1],q=strokes[i];if(!q.join)continue;
       const life=clamp(1-(now-q.t)/1250,0,1);
-      ctx.strokeStyle='rgba(172,140,255,'+(.46*life)+')';ctx.lineWidth=.65+life*1.25;
+      ctx.strokeStyle='rgba(172,140,255,'+(.46*life)+')';ctx.lineWidth=.45+life*.95;
       ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();
       if(i%3===0){ctx.fillStyle='rgba(222,210,255,'+life*.8+')';ctx.fillRect(q.x+6*Math.sin(q.t),q.y+5*Math.cos(q.t),1.4,1.4);}
     }
