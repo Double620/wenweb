@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#351b08">
+  <title>Double · 个人手记</title>
+  <link rel="preload" as="image" href="assets/architecture.webp?v=87104e59ef" fetchpriority="high">
+  <link rel="preload" as="font" type="font/woff2" href="assets/archivo-black.woff2?v=25f33e61cf" crossorigin>
+  <link rel="stylesheet" href="intro.css?v=155397cfc6">
+  <script src="intro.js?v=660436a654" defer></script>
+</head>
+<body data-scene="0">
+  <header class="mast">
+    <span class="signature"><i class="mark" aria-hidden="true"></i> DOUBLE620</span>
+    <a class="skip home-link" href="../#home" aria-label="跳过进站介绍，进入主站">跳过片头 <span lang="en">Skip intro</span><i class="skip-icon" aria-hidden="true"></i></a>
+  </header>
+  <main id="sequence" aria-label="进站介绍">
+    <section class="scene about active" aria-labelledby="about-title">
+      <img class="still" src="assets/architecture.webp?v=87104e59ef" alt="" width="1920" height="800" fetchpriority="high">
+      <div class="about-tag cue"><span class="dash"></span>PERSONAL JOURNAL</div>
+      <h1 id="about-title" class="sr">Double · 个人介绍</h1>
+      <div class="title-pass solid" aria-hidden="true"><span class="word double">DOU<span>BLE</span></span></div>
+      <div class="title-pass wire" aria-hidden="true"><span class="word double">DOU<span>BLE</span></span></div>
+      <div class="bio after">
+        <h2 lang="en">About me<span>.</span></h2>
+        <p>人工智能专业<span class="tiny-rule"></span>学习手记与交互实验</p>
+      </div>
+    </section>
+    <section class="scene projects" aria-labelledby="projects-title" aria-hidden="true" inert>
+      <img class="still" src="assets/ascent.webp?v=c417ee45b0" alt="" width="1920" height="800" fetchpriority="low" decoding="async">
+      <div class="project-title cue">
+        <p class="eyebrow"><span class="dash"></span>项目与作品</p>
+        <h2 id="projects-title" lang="en"><em>My</em><span class="word">PROJECTS</span></h2>
+      </div>
+      <nav class="works after" aria-label="五个项目">
+        <p class="eyebrow">SELECTED WORKS</p>
+        <ol>
+          <li><a href="/agent/">Agent</a></li>
+          <li><a href="/xor-lab/">XOR Lab</a></li>
+          <li><a href="/stardust/">Stardust</a></li>
+          <li><a href="/genesis/">Genesis</a></li>
+          <li><a href="/cosmic-garden/">Cosmic Garden</a></li>
+        </ol>
+      </nav>
+    </section>
+    <section class="scene contact" aria-labelledby="contact-title" aria-hidden="true" inert>
+      <img class="still" src="assets/horizon.webp?v=ec4f881464" alt="" width="1920" height="800" fetchpriority="low" decoding="async">
+      <h2 id="contact-title" class="sr">Find me · 联系方式</h2>
+      <div class="contact-type cue" aria-hidden="true">
+        <span class="word find">FIND</span><em class="me">me.</em>
+      </div>
+      <div class="contact-detail after">
+        <p class="eyebrow"><span class="dash"></span>联系我 &nbsp;/&nbsp; CONTACT</p>
+        <a class="profile" href="https://github.com/Double620">GitHub <span>/ Double620</span></a>
+      </div>
+      <a class="enter home-link after" href="../#home"><em>Enter website</em><span>进入主站</span></a>
+    </section>
+  </main>
+  <footer class="deck-controls">
+    <nav class="chapters" aria-label="选择章节">
+      <button type="button" data-page="0" aria-current="step" aria-label="第 1 页，个人介绍"><b>01</b><span>About</span></button>
+      <button type="button" data-page="1" aria-label="第 2 页，项目与作品"><b>02</b><span>Projects</span></button>
+      <button type="button" data-page="2" aria-label="第 3 页，联系方式"><b>03</b><span>Contact</span></button>
+    </nav>
+    <button class="advance" type="button"><span>下一幕</span><i aria-hidden="true"></i></button>
+  </footer>
+  <div id="announcement" role="status" class="sr"></div>
+  <noscript><style>.deck-controls{display:none}</style><a class="no-js home-link" href="../#home">进入主站</a></noscript>
+</body>
+</html>
