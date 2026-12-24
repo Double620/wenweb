@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Astral Sigil</title>
+    <link rel="icon" href="./art/star.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <link
+      rel="preload"
+      href="./art/Cinzel.ttf"
+      as="font"
+      type="font/ttf"
+      crossorigin
+    />
+  </head>
+  <body>
+    <div id="scene">
+      <img src="./art/moon.png" alt="" /><canvas
+        id="wind"
+        width="1672"
+        height="941"
+      ></canvas>
+    </div>
+    <canvas id="field" width="1280" height="720" hidden></canvas>
+    <main id="ui"></main>
+    <script type="module" src="./build/game.js"></script>
+  </body>
+</html>

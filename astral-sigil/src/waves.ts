@@ -1,0 +1,246 @@
+import type { Game, Enemy } from "./combat";
+import { angle, arena, clamp, dist, monsters, rand, tau } from "./catalog";
+export function wave(g: Game, dt: number, magic: boolean) {
+  g.remaining -= dt;
+  if (g.remaining <= 0) {
+    if (g.wave === 10) {
+      g.remaining = 0;
+      g.hurt(999);
+      if (g.status === "play") g.remaining = 5;
+      return;
+    }
+    g.cleared = g.wave++;
+    g.remaining = g.wave === 10 ? 150 : 54;
+    g.spawnIn = 1;
+    for (const d of g.drops.items) g.xp += d.xp;
+    g.drops.clear();
+    g.enemies.clear();
+    g.areas = [];
+    g.shots.clear();
+    g.cancel();
+    g.p.hp = Math.min(g.p.max, g.p.hp + 12);
+    g.alert(g.wave === 10 ? "观星者 · 降临" : "第 " + g.wave + " 波");
+    if (g.wave === 10) {
+      g.spawn(5);
+      g.p.hp = g.p.max;
+    } else if (g.wave % 2 === 0) g.spawn(4);
+    if (g.cleared % 2 === 0) g.offer(true, magic);
+  }
+  if (g.wave === 10) return;
+  g.spawnIn -= dt;
+  if (g.spawnIn <= 0 && g.enemies.items.length < 92) {
+    g.spawnIn = 1.55 - g.wave * 0.098;
+    for (let j = 0; j < (g.wave >= 6 ? 3 : 2); j++) {
+      const n = rand(1);
+      g.spawn(
+        n < 0.46 || g.wave === 1
+          ? 0
+          : n < 0.68 || g.wave === 2
+            ? 1
+            : n < 0.87 || g.wave === 3
+              ? 2
+              : 3,
+      );
+    }
+  }
+}
+function volley(
+  g: Game,
+  e: Enemy,
+  n: number,
+  a: number,
+  step: number,
+  speed: number,
+  track = 0,
+) {
+  for (let j = 0; j < n; j++)
+    g.shot(
+      e,
+      a + step * (j - (n - 1) / 2),
+      -1,
+      e.k === 5 ? 12 : 8,
+      speed,
+      1,
+      false,
+      track,
+    );
+}
+function boss(g: Game, e: Enemy, dt: number) {
+  const phase = e.hp > (e.max * 2) / 3 ? 1 : e.hp > e.max / 3 ? 2 : 3;
+  if (phase !== e.phase) {
+    e.phase = phase;
+    e.timer = 1.3;
+    e.wind = e.dash = e.attack = 0;
+    g.alert("观星者 · 第 " + phase + " 阶段");
+    g.effect("ring", e, 0.65, 175);
+  }
+  if (e.timer <= 0 && e.wind <= 0 && e.dash <= 0) {
+    e.wind = 0.8;
+    e.dir = angle(e, g.p);
+    e.attack++;
+    if (phase === 1 || phase === 2)
+      g.zone("fall", g.p, 1.28, phase === 1 ? 76 : 96, 21);
+    if (phase === 3 && e.attack % 3 === 1) g.zone("gravity", g.p, 3.6, 202, 23);
+  }
+  if (e.wind > 0) {
+    e.wind -= dt;
+    if (e.wind <= 0) {
+      e.timer = phase === 1 ? 1.9 : phase === 2 ? 1.5 : 1.15;
+      if (phase === 1) volley(g, e, 5, e.dir, 0.28, 146, 1);
+      if (phase === 2) {
+        if (e.attack % 2) for (let i = 0; i < 3; i++) g.spawn(i === 2 ? 1 : 0);
+        for (let i = 0; i < 5; i++)
+          g.zone("spiral", e, 0.05 + i * 0.16, e.attack + i * 0.17, 11);
+      }
+      if (phase === 3) {
+        volley(g, e, 14, e.attack * 0.57, tau / 14, 178);
+        if (e.attack % 2 === 0) e.dash = 0.39;
+      }
+    }
+  }
+}
+export function think(g: Game, e: Enemy, dt: number) {
+  const p = g.p,
+    m = monsters[e.k],
+    r = dist(e, p),
+    a = angle(e, p),
+    k = e.k;
+  e.flash -= dt;
+  e.stun -= dt;
+  if (g.hand.grab === e.id) return;
+  if (e.thrown > 0) {
+    e.thrown -= dt;
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+    arena(e);
+    const factor = g.relic("throw", 1);
+    for (const b of g.enemies.items)
+      if (
+        b !== e &&
+        b.hp > 0 &&
+        !e.seen.includes(b.id) &&
+        dist(b, e) < b.r + e.r * factor
+      ) {
+        e.seen.push(b.id);
+        g.hit(
+          b,
+          65 * (1 + g.up[20] * 0.5),
+          6,
+          480 * factor,
+          Math.atan2(e.vy, e.vx),
+        );
+        g.hit(e, 30, 6);
+      }
+    if (e.thrown <= 0) {
+      e.vx = e.vy = 0;
+      e.stun = 0.55;
+    }
+    return;
+  }
+  const drag = Math.exp(-dt * 6);
+  e.x += e.vx * dt;
+  e.y += e.vy * dt;
+  e.vx *= drag;
+  e.vy *= drag;
+  arena(e);
+  if (e.stun > 0) return;
+  e.timer -= dt;
+  let speed = m.speed * (1 + g.wave * 0.025);
+  if (k === 5) boss(g, e, dt);
+  else if (e.wind > 0) {
+    e.wind -= dt;
+    if (e.wind <= 0) {
+      if (k === 0 || k === 3) {
+        if (r < e.r + (k === 0 ? 25 : 48)) g.hurt(m.hit);
+        g.effect("ring", e, 0.22, k === 0 ? 35 : 68);
+        e.timer = k === 0 ? 0.8 : 1.5;
+      }
+      if (k === 1) {
+        e.dash = 0.42;
+        e.timer = 2.5;
+      }
+      if (k === 2) {
+        volley(g, e, 3, e.dir, 0.22, 154);
+        e.timer = 2.85 + rand(0.75);
+      }
+      if (k === 4) {
+        volley(g, e, 10, e.dir, tau / 10, 128);
+        g.zone("fall", p, 1.1, 96, 18);
+        e.timer = 3.1;
+      }
+    }
+  } else if (
+    k === 0 || k === 3
+      ? r < e.r + (k === 0 ? 16 : 35) && e.timer <= 0
+      : e.timer <= 0 && (k !== 1 || r < 365)
+  ) {
+    e.dir = a;
+    e.wind = k === 0 ? 0.26 : k === 3 ? 0.68 : k === 1 ? 0.57 : 0.72;
+  }
+  if (k === 2) speed *= r > 300 ? 1 : r < 220 ? -0.8 : 0;
+  if (k === 5 && r < 170) speed = 0;
+  if (k === 0 || k === 3) {
+    if (r < e.r + 9) speed = 0;
+    if (r < e.r + 9 && e.timer > 0) e.timer = Math.min(e.timer, 0.26);
+  }
+  if (e.wind > 0) speed = 0;
+  if (e.dash > 0) {
+    e.dash -= dt;
+    speed = k === 5 ? 830 : 612;
+    if (r < e.r + 11) g.hurt(m.hit);
+  }
+  const dir = e.dash > 0 ? e.dir : a;
+  e.x += Math.cos(dir) * speed * dt;
+  e.y += Math.sin(dir) * speed * dt;
+  if (!e.dash)
+    g.grid.near(e, (b) => {
+      if (e === b) return;
+      const d = dist(b, e),
+        over = (e.r + b.r) * 0.82 - d;
+      if (over > 0 && d > 0.01) {
+        const f = (over * dt * 5) / d;
+        e.x += (e.x - b.x) * f;
+        e.y += (e.y - b.y) * f;
+      }
+    });
+  arena(e);
+}
+export function zones(g: Game, dt: number) {
+  for (let i = g.areas.length - 1; i >= 0; i--) {
+    const z = g.areas[i],
+      kind = z.kind;
+    if (g.freeze > 0 && ["fall", "gravity", "spiral"].includes(kind)) continue;
+    z.t -= dt;
+    if (kind === "well")
+      for (const e of g.enemies.items) {
+        const r = dist(e, z);
+        if (r > z.r || e.id === g.hand.grab) continue;
+        const f = clamp(
+          (dt * (e.k === 5 ? 18 : e.k >= 3 ? 106 : 235)) / Math.max(1, r),
+        );
+        e.x += (z.x - e.x) * f;
+        e.y += (z.y - e.y) * f;
+        arena(e);
+      }
+    if (kind === "gravity" && z.t < 2.8 && dist(z, g.p) < z.r) {
+      g.p.x += (z.x - g.p.x) * dt * 0.9;
+      g.p.y += (z.y - g.p.y) * dt * 0.9;
+      arena(g.p, 8);
+    }
+    if (z.t > 0) continue;
+    g.areas.splice(i, 1);
+    if (kind === "well" || kind === "echo" || kind === "meteor") {
+      g.pulse(z, z.r, z.dmg, z.k);
+      if (kind === "well" && g.relic("collapse"))
+        g.zone("echo", z, 0.42, z.r, z.dmg * g.relic("collapse"), 5);
+    } else if (kind === "fall" || kind === "gravity") {
+      const radius = kind === "gravity" ? 86 : z.r;
+      if (dist(z, g.p) < radius + 7) g.hurt(z.dmg);
+      g.effect("burst", z, 0.36, radius);
+      g.debris(z, 16);
+    } else if (kind === "spiral") {
+      for (let j = 0; j < 6; j++)
+        g.shot(z, z.r + (j * tau) / 6, -1, z.dmg, 165);
+    } else if (kind === "twin") g.spell(z.k, z, z.dmg);
+  }
+}

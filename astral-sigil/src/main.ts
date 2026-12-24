@@ -1,0 +1,636 @@
+import { Game, idle } from "./combat";
+import {
+  defaults,
+  skills,
+  relics,
+  attacks,
+  upgrades,
+  clock,
+  pad,
+  clamp,
+  arena,
+} from "./catalog";
+import { Camera } from "./camera";
+import { ambient } from "./ambient";
+import { draw, bones } from "./render";
+import { sketch } from "./manuscript";
+const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
+const field = $<HTMLCanvasElement>("field"),
+  ctx = field.getContext("2d")!,
+  scene = $("scene"),
+  ui = $("ui");
+const prefix = "astral-sigil.v1.";
+function read(key: string) {
+  try {
+    return localStorage.getItem(prefix + key);
+  } catch {
+    return null;
+  }
+}
+function put(key: string, val: unknown) {
+  try {
+    if (val === null) localStorage.removeItem(prefix + key);
+    else localStorage.setItem(prefix + key, JSON.stringify(val));
+    return true;
+  } catch {
+    return false;
+  }
+}
+function obj(key: string) {
+  try {
+    return JSON.parse(read(key) || "{}");
+  } catch {
+    return {};
+  }
+}
+const opt = { ...defaults, ...obj("settings") },
+  cam = new Camera(() => opt.confirm);
+const poses = ["张掌", "握拳", "单指", "双指", "捏合"];
+type Page =
+  | "home"
+  | "cal"
+  | "play"
+  | "pick"
+  | "pause"
+  | "settings"
+  | "build"
+  | "lesson"
+  | "report";
+let page: Page = "home",
+  back: Page = "home",
+  game = new Game(true),
+  input = idle(),
+  keys = new Set<string>(),
+  savedAt = 0;
+let cal = 0,
+  hold = 0,
+  lesson = 1,
+  trial = 0,
+  menuIndex = 0,
+  storageOK = true;
+function save() {
+  if (!game.practice && ["play", "pick"].includes(game.status))
+    storageOK = put("save", game);
+}
+function resetInput() {
+  keys.clear();
+  input = idle();
+  game.cancel();
+}
+function screen(name: Page, html: string) {
+  const keepMovement =
+    (page === "play" && name === "pick") ||
+    (page === "pick" && name === "play");
+  const movement = keepMovement ? new Set(keys) : new Set<string>();
+  const held = keepMovement && input.held.has(1);
+  const aim = input.aim;
+  page = name;
+  scene.hidden =
+    !["home", "cal", "lesson"].includes(name) &&
+    !(name === "settings" && back === "home");
+  field.hidden = !scene.hidden;
+  ui.innerHTML = html;
+  resetInput();
+  keys = movement;
+  input.aim = aim;
+  if (held) input.held.add(1);
+  const menu = ui.querySelectorAll<HTMLElement>(".menu>*");
+  menu.forEach((b, i) => {
+    b.onpointerenter = b.onfocus = () => select(i);
+  });
+  select(0);
+}
+function select(i: number) {
+  const buttons = ui.querySelectorAll(".menu>*");
+  if (!buttons.length) return;
+  menuIndex = (i + buttons.length) % buttons.length;
+  buttons.forEach((b, j) => b.classList.toggle("on", menuIndex === j));
+}
+const btn = (id: string, label: string, cls = "") =>
+  '<button data-do="' + id + '" class="' + cls + '">' + label + "</button>";
+const header = (title: string, action = "home", label = "返回") =>
+  "<header><h2>" + title + "</h2>" + btn(action, label) + "</header>";
+const startBtn = () => btn("start", "开始游戏");
+const ornament =
+  '<svg class="ornament" viewBox="0 0 320 20" fill="none" stroke="#c5a46d"><path d="M0 10H131L140 7L149 10L140 13L131 10 M171 10L180 7L189 10L180 13L171 10H320"/><path fill="#c5a46d" stroke="none" d="M160 0L162 8L171 10L162 12L160 20L158 12L149 10L158 8Z"/><circle cx="160" cy="10" r="6"/></svg>';
+function home() {
+  cam.stop();
+  screen(
+    "home",
+    '<section class="home"><h1>ASTRAL<span>SIGIL</span></h1>' +
+      ornament +
+      '<nav class="menu">' +
+      (read("save") ? btn("continue", "继续游戏") : "") +
+      startBtn() +
+      btn("lesson", "操作教学") +
+      btn("settings", "游戏设置") +
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.0.0</small>',
+  );
+}
+function calibration() {
+  cal = hold = 0;
+  screen(
+    "cal",
+    '<section class="sheet cal">' +
+      header("手势校准", "home", "返回主菜单") +
+      '<div class="split"><figure><canvas id="camera" width="720" height="540"></canvas><div class="row"><span id="note" aria-live="polite"></span>' +
+      btn("camera", "开启摄像头", "action") +
+      '</div></figure><div><em id="steps"></em><h3 id="ask"></h3><p id="tip"></p><div class="track"><i id="progress"></i></div><div class="row">识别手势<b id="pose">—</b></div><div class="row">稳定度<b id="stable">—</b></div><div class="row">手掌位置<b id="coords">—</b></div><footer>' +
+      btn("enter", "校准完成，进入战斗", "action") +
+      btn("skip", "跳过校准，使用键盘") +
+      "</footer><small>画面仅在本机处理。WASD 移动，数字键 1–5 施法，Esc 暂停。</small></div></div></section>",
+  );
+  ui.querySelector<HTMLButtonElement>("[data-do=enter]")!.hidden = true;
+}
+function monitor(dt: number) {
+  const rec = cam.rec,
+    points = rec.points;
+  const camera = ui.querySelector<HTMLButtonElement>("[data-do=camera]")!;
+  camera.textContent = cam.active ? "关闭摄像头" : "开启摄像头";
+  $("note").textContent = points.length
+    ? (rec.stable || "正在识别") +
+      " · 稳定度 " +
+      Math.floor(rec.progress * 100) +
+      "%"
+    : cam.note;
+  if (page !== "cal") return;
+  const c = $<HTMLCanvasElement>("camera").getContext("2d")!;
+  c.clearRect(0, 0, 720, 540);
+  if (cam.video.readyState >= 2) {
+    const w = Math.min(
+        720,
+        (540 * cam.video.videoWidth) / cam.video.videoHeight,
+      ),
+      h = (w * cam.video.videoHeight) / cam.video.videoWidth;
+    c.save();
+    c.filter = "grayscale(1) brightness(.78)";
+    c.translate(360, 270);
+    c.scale(-1, 1);
+    c.drawImage(cam.video, -w / 2, -h / 2, w, h);
+    c.restore();
+    bones(c, points, { x: 360, y: 270 }, w, h);
+  } else {
+    c.textAlign = "center";
+    c.fillStyle = "#c5a46d";
+    c.font = '24px "Noto Sans SC"';
+    c.fillText("右手识别区", 360, 267);
+    c.font = '17px "Noto Sans SC"';
+    c.fillStyle = "#aaa6af";
+    c.fillText("开启摄像头后，右手掌心朝向镜头", 360, 312);
+  }
+  if (cal < 5 && rec.stable === poses[cal] && rec.candidate === rec.stable)
+    hold += dt;
+  else hold = 0;
+  if (hold >= 0.4) {
+    cal++;
+    hold = 0;
+  }
+  $("steps").textContent = "校准进度   " + cal + " / 5";
+  $("ask").textContent =
+    cal === 5
+      ? "校准完成"
+      : "请" +
+        ["张开五指", "握拳", "伸出食指", "比出 V 字", "捏合拇指与食指"][cal];
+  $("tip").textContent =
+    cal === 5
+      ? "战斗中仍可随时使用键盘施法。"
+      : cal === 4
+        ? "其余三指保持伸展，指尖轻触。"
+        : "保持右手完整入镜，稳定停留片刻。";
+  $("progress").style.width = (cal + hold / 0.4) * 20 + "%";
+  $("pose").textContent = rec.stable || "—";
+  $("stable").textContent = points.length
+    ? Math.floor(rec.progress * 100) + "%"
+    : "—";
+  $("coords").textContent = points.length
+    ? Math.round(rec.pos.x) + " , " + Math.round(rec.pos.y)
+    : "—";
+  ui.querySelector<HTMLButtonElement>("[data-do=enter]")!.hidden =
+    cal !== 5 || !cam.ready;
+}
+function run(g: Game) {
+  game = g;
+  savedAt = g.time;
+  draw(ctx, g, cam, opt);
+  if (g.status === "pick") return pick();
+  screen(
+    "play",
+    '<button id="pause" data-do="pause" aria-label="暂停游戏">暂停</button>',
+  );
+  save();
+}
+function pause() {
+  if (game.status !== "play") return;
+  screen(
+    "pause",
+    '<section class="sheet veil side"><section><em>第 ' +
+      game.wave +
+      " 波　 /　" +
+      clock(game.time) +
+      '</em><h2>战斗暂停</h2><nav class="menu">' +
+      btn("resume", "继续游戏") +
+      btn("build", "查看当前构筑") +
+      btn("settings", "游戏设置") +
+      btn("restart", "重新开始") +
+      btn("home", "返回主菜单") +
+      '</nav><p id="saveNote"></p></section></section>',
+  );
+  save();
+  $("saveNote").textContent = storageOK
+    ? "已保存当前进度"
+    : "本地存储不可用，离开将丢失进度";
+}
+function pick() {
+  const g = game;
+  screen(
+    "pick",
+    '<section class="sheet pick"><header><h2>' +
+      (g.reward ? "选择遗物" : "选择强化") +
+      "</h2><em>等级 " +
+      pad(g.level) +
+      "　 /　 第 " +
+      pad(g.wave) +
+      " 波</em></header>" +
+      g.choices
+        .map((id, i) => {
+          const u = upgrades[id],
+            a = relics[id];
+          return (
+            '<button class="choice" data-do="pick' +
+            i +
+            '"><b>' +
+            pad(i + 1) +
+            "</b><span>" +
+            (g.reward ? a.name : u[0]) +
+            "</span><p>" +
+            (g.reward ? a.desc : u[1]) +
+            "</p><small>" +
+            (g.reward
+              ? "独有"
+              : g.up[id] + " → " + (g.up[id] + 1) + " / " + u[2]) +
+            "</small></button>"
+          );
+        })
+        .join("") +
+      "<footer><small>战斗已暂停　 /　 按数字键 1、2、3 或点击选择</small></footer></section>",
+  );
+  save();
+}
+function settings() {
+  const rows = [
+    ["shake", "屏幕震动"],
+    ["damage", "伤害数字"],
+    ["bones", "手部骨骼"],
+    ["hand", "魔法之手"],
+  ];
+  screen(
+    "settings",
+    '<section class="sheet side"><section>' +
+      header("游戏设置", "back") +
+      rows
+        .map(([key, label]) =>
+          btn(
+            "toggle" + key,
+            label + "<b>" + (opt[key] ? "开" : "关") + "</b>",
+            "row",
+          ),
+        )
+        .join("") +
+      '<label class="row">手势确认时间<input id="delay" type="range" min="80" max="400" step="10" value="' +
+      opt.confirm +
+      '"><b id="ms">' +
+      opt.confirm +
+      " 毫秒</b></label>" +
+      btn(
+        "full",
+        "全屏模式<b>" + (document.fullscreenElement ? "退出" : "进入") + "</b>",
+        "row",
+      ) +
+      (back === "pause"
+        ? btn(
+            "camera",
+            "摄像头<b>" + (cam.active ? "关闭" : "开启") + "</b>",
+            "row",
+          )
+        : "") +
+      "<footer><small>按 Esc 返回　 /　 设置自动保存在此设备</small></footer></section></section>",
+  );
+  $("delay").oninput = (e) => {
+    opt.confirm = Number((e.target as HTMLInputElement).value);
+    $("ms").textContent = opt.confirm + " 毫秒";
+    put("settings", opt);
+  };
+}
+function tutorial() {
+  game = new Game(true);
+  lesson = 1;
+  trial = 0;
+  screen(
+    "lesson",
+    '<section class="sheet">' +
+      header("术士手稿", "home", "返回主菜单") +
+      '<div class="lesson"><div class="lessonList">' +
+      skills
+        .map((s, i) =>
+          btn(
+            "try" + (i + 1),
+            "<em>" +
+              pad(i + 1) +
+              "</em>" +
+              sketch(i + 1) +
+              "<span>" +
+              s[0] +
+              "　·　" +
+              s[1] +
+              "<small>" +
+              s[2] +
+              "</small></span>",
+          ),
+        )
+        .join("") +
+      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，星弹自动索敌。拾取金色碎片升级。点击左页或按 1–5 试法，按住 4 蓄力。战斗中按 Esc 暂停。</p><p>捏住普通敌人可拖动，快速挥手松开即可投掷。精英只能短暂牵引，首领无法抓取。</p><footer>' +
+      btn("camera", "开启摄像头", "action") +
+      '<small id="note"></small></footer></section></div></section>',
+  );
+}
+function report(final: boolean) {
+  const g = game,
+    won = g.status === "won",
+    best = obj("best");
+  if (final) {
+    cam.stop();
+    put("save", null);
+    best.wave = Math.max(best.wave || 0, g.cleared);
+    best.time = Math.max(best.time || 0, g.time);
+    best.kills = Math.max(best.kills || 0, g.kills);
+    put("best", best);
+  }
+  const title = final ? (won ? "观星台守住了" : "星火熄灭") : "当前构筑";
+  screen(
+    final ? "report" : "build",
+    '<section class="sheet report"><header><h2>' +
+      title +
+      "</h2><em>等级 " +
+      pad(g.level) +
+      "　 /　 已通过 " +
+      pad(g.cleared) +
+      ' 波</em></header><div class="record"><div><small>存活时间</small><div class="big">' +
+      clock(g.time) +
+      '</div><div class="stats">' +
+      ["击杀", "总伤害", "最高连杀"]
+        .map(
+          (s, i) =>
+            "<div>" +
+            s +
+            "<strong>" +
+            [g.kills, g.total, g.best][i] +
+            "</strong></div>",
+        )
+        .join("") +
+      "</div><h3>技能伤害</h3>" +
+      attacks
+        .map(
+          (s, i) =>
+            '<div class="dist">' +
+            s +
+            '<i style="width:' +
+            (100 * g.damage[i]) / Math.max(1, ...g.damage) +
+            '%"></i><b>' +
+            g.damage[i] +
+            "</b></div>",
+        )
+        .join("") +
+      '</div><div><h3>强化记录</h3><div class="build">' +
+      (g.up
+        .map((v, i) => (v ? upgrades[i][0] + " × " + v : ""))
+        .filter(Boolean)
+        .join("　 /　 ") || "尚未获得强化") +
+      "</div><h3>遗物</h3>" +
+      (g.artifacts
+        .map(
+          (i) =>
+            '<div class="row"><b>' +
+            relics[i].name +
+            "</b><small>" +
+            relics[i].desc +
+            "</small></div>",
+        )
+        .join("") || "<small>通过偶数波次后选择遗物</small>") +
+      "<h3>历史最佳</h3><p>" +
+      pad(best.wave || 0) +
+      " 波　 /　" +
+      clock(best.time || 0) +
+      "　 /　" +
+      (best.kills || 0) +
+      " 次击杀</p></div></div><footer>" +
+      (final
+        ? btn("restart", "重新开始", "action") + btn("home", "返回主菜单")
+        : btn("pause", "返回暂停菜单", "action") + btn("resume", "继续游戏")) +
+      "</footer></section>",
+  );
+}
+function action(id: string) {
+  if (id === "home") home();
+  if (id === "start") calibration();
+  if (id === "lesson") tutorial();
+  if (id === "camera") {
+    if (cam.active) {
+      cam.stop();
+      cal = hold = 0;
+    } else void cam.start();
+    if (page === "settings") settings();
+  }
+  if (id === "continue") {
+    try {
+      run(Game.restore(read("save")!));
+    } catch {
+      put("save", null);
+      home();
+    }
+  }
+  if (id === "skip" || id === "enter" || id === "restart") {
+    if (id === "skip") cam.stop();
+    run(new Game());
+  }
+  if (id === "pause") pause();
+  if (id === "resume") run(game);
+  if (id === "build") report(false);
+  if (id === "settings") {
+    back = page;
+    settings();
+  }
+  if (id === "back") back === "pause" ? pause() : home();
+  if (id === "full") {
+    void (
+      document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen()
+    ).catch(() => {});
+  }
+  if (id.startsWith("toggle")) {
+    const key = id.slice(6);
+    opt[key] = !opt[key];
+    put("settings", opt);
+    settings();
+  }
+  if (id.startsWith("pick") && page === "pick") {
+    game.choose(+id[4]);
+    run(game);
+  }
+  if (id.startsWith("try")) {
+    input.held.clear();
+    lesson = +id[3];
+    game.cd[lesson - 1] = 0;
+    input.aim = { x: 800, y: 355 };
+    trial = lesson === 4 ? 1.55 : 0.5;
+    input.held.add(lesson);
+    input.pressed.add(lesson);
+  }
+}
+ui.onclick = (e) => {
+  const id = (e.target as Element).closest<HTMLElement>("[data-do]")?.dataset
+    .do;
+  if (id) action(id);
+};
+document.onfullscreenchange = () => {
+  if (page === "settings") settings();
+};
+window.onkeydown = (e) => {
+  if (e.key === "Escape" && !e.repeat) {
+    if (page === "play") pause();
+    else if (page === "pause") run(game);
+    else if (page === "build") pause();
+    else if (page === "settings") action("back");
+    else if (["cal", "lesson", "report"].includes(page)) home();
+    return;
+  }
+  if (page === "home" || page === "pause") {
+    if (["ArrowUp", "ArrowDown", "w", "s"].includes(e.key)) {
+      e.preventDefault();
+      select(menuIndex + (["w", "ArrowUp"].includes(e.key) ? -1 : 1));
+    }
+    if (e.key === "Enter" && !e.repeat) {
+      e.preventDefault();
+      ui.querySelector<HTMLElement>(".on")?.click();
+    }
+    return;
+  }
+  const k = Number(e.key);
+  if (page === "pick" && k >= 1 && k <= 3 && !e.repeat) {
+    action("pick" + (k - 1));
+    return;
+  }
+  if (!["play", "lesson"].includes(page) || e.repeat) return;
+  if (page === "play" && e.code === "KeyP") {
+    pause();
+    return;
+  }
+  keys.add(e.code);
+  if (k >= 1 && k <= 5) {
+    input.held.add(k);
+    input.pressed.add(k);
+    if (page === "lesson") {
+      if (trial > 0 && lesson !== k) input.held.delete(lesson);
+      lesson = k;
+      trial = 0;
+      game.cd[k - 1] = 0;
+    }
+  }
+};
+window.onkeyup = (e) => {
+  keys.delete(e.code);
+  input.held.delete(+e.key);
+};
+window.onpointermove = (e) => {
+  if (!["play", "lesson"].includes(page)) return;
+  const r = (page === "lesson" ? $("demo") : field).getBoundingClientRect();
+  input.aim.x = ((e.clientX - r.left) * 1280) / r.width;
+  input.aim.y = ((e.clientY - r.top) * 720) / r.height;
+  arena(input.aim);
+};
+window.onblur = () => {
+  if (page === "play") pause();
+  else resetInput();
+};
+window.onpagehide = () => {
+  save();
+  cam.stop();
+};
+document.onvisibilitychange = () => {
+  if (document.hidden && page === "play") pause();
+};
+let last = performance.now(),
+  acc = 0,
+  wind = 0;
+function frame(now: number) {
+  const dt = clamp((now - last) / 1000, 0, 0.075);
+  last = now;
+  cam.rec.check(now);
+  if (page === "home" && now - wind >= 48) {
+    ambient(now / 1000);
+    wind = now;
+  }
+  if (page === "cal" || page === "lesson") monitor(dt);
+  if (page === "settings" && back === "pause") {
+    const toggle = ui.querySelector<HTMLElement>("[data-do=camera] b");
+    const message = cam.active
+      ? "关闭"
+      : cam.note === "摄像头未开启"
+        ? "开启"
+        : cam.note;
+    if (toggle && toggle.textContent !== message) toggle.textContent = message;
+  }
+  if (page === "play" || page === "lesson") {
+    input.dx = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
+    input.dy = Number(keys.has("KeyS")) - Number(keys.has("KeyW"));
+    input.gesture = cam.rec.stable;
+    input.palm = cam.rec.pos;
+    input.velocity = cam.rec.vel;
+    input.magic = cam.ready && opt.hand;
+    if (page === "lesson") {
+      if (trial > 0 && (trial -= dt) <= 0) input.held.clear();
+      ui.querySelectorAll(".lessonList button").forEach((el, i) =>
+        el.classList.toggle("active", i + 1 === lesson),
+      );
+    }
+    acc += dt;
+    while (acc >= 1 / 60) {
+      game.step(1 / 60, input);
+      acc -= 1 / 60;
+    }
+    if (page === "lesson")
+      draw($<HTMLCanvasElement>("demo").getContext("2d")!, game, cam, opt);
+    else {
+      draw(ctx, game, cam, opt);
+      if (game.status === "dying") {
+        if (read("save")) put("save", null);
+      } else if (game.status === "pick") pick();
+      else if (game.status === "lost" || game.status === "won") report(true);
+      else if (game.time - savedAt >= 4) {
+        save();
+        savedAt = game.time;
+      }
+    }
+  }
+  requestAnimationFrame(frame);
+}
+home();
+requestAnimationFrame(frame);
+if (new URLSearchParams(location.search).get("dev") === "1")
+  Object.assign(window, {
+    lab: {
+      get game() {
+        return game;
+      },
+      get page() {
+        return page;
+      },
+      get input() {
+        return input;
+      },
+      cam,
+      run,
+      action,
+    },
+  });
