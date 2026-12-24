@@ -21,7 +21,7 @@ export class Camera {
     if (this.preparation) return this.preparation;
     const { signal } = (this.download = new AbortController());
     this.loading = "准备识别模型";
-    const url = new URL("./vision/tracker-assets.js?v=1.1", document.baseURI)
+    const url = new URL("./vision/tracker-assets.js?v=1.1.2", document.baseURI)
       .href;
     let bytes = 0;
     const task = import(/* @vite-ignore */ url)

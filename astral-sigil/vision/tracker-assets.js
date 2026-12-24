@@ -39,13 +39,7 @@ async function download(url, signal, progress, packed, name) {
     const control = new AbortController();
     const cancel = () => control.abort();
     group.signal.addEventListener("abort", cancel, { once: true });
-    let timer;
-    const reset = () => {
-      clearTimeout(timer);
-      timer = setTimeout(cancel, 180000);
-    };
     try {
-      reset();
       const headers = packed ? { Range: "bytes=" + start + "-" + end } : {};
       const r = await fetch(url, {
         headers,
@@ -75,11 +69,9 @@ async function download(url, signal, progress, packed, name) {
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          reset();
           progress(value.byteLength);
           chunks.push(value);
         }
-        clearTimeout(timer);
         const blob = new Blob(chunks);
         if (partial && blob.size !== end - start + 1)
           throw Error("Incomplete range");
@@ -90,7 +82,6 @@ async function download(url, signal, progress, packed, name) {
       if (i > 0 && once && !group.signal.aborted) return fetchPart(i, false);
       throw error;
     } finally {
-      clearTimeout(timer);
       group.signal.removeEventListener("abort", cancel);
     }
   }
@@ -188,18 +179,43 @@ export async function prepareTracker(signal, progress, report = () => {}) {
   } catch {
     /* Private mode. */
   }
-  const [model, wasm] = await Promise.all([
-    readAsset(
-      new URL("hand_landmarker.task", vendor),
-      cache,
-      signal,
-      progress,
-      report,
-    ),
-    readAsset(new URL(files.wasmBinaryPath), cache, signal, progress, report),
-  ]);
-  // Blobs share immutable backing storage when sent to the recognition worker.
-  return { files, model, wasm };
+  // A proxy can serialize all byte ranges over one connection. Only a
+  // complete stall should cancel queued requests. User cancellation wins.
+  const session = new AbortController();
+  let timer;
+  const stop = () => session.abort();
+  signal.addEventListener("abort", stop, { once: true });
+  const onData = (n) => {
+    clearTimeout(timer);
+    timer = setTimeout(stop, 180000);
+    if (n) progress(n);
+  };
+  try {
+    signal.throwIfAborted();
+    onData(0);
+    const [model, wasm] = await Promise.all([
+      readAsset(
+        new URL("hand_landmarker.task", vendor),
+        cache,
+        session.signal,
+        onData,
+        report,
+      ),
+      readAsset(
+        new URL(files.wasmBinaryPath),
+        cache,
+        session.signal,
+        onData,
+        report,
+      ),
+    ]);
+    session.signal.throwIfAborted();
+    return { files, model, wasm };
+  } finally {
+    clearTimeout(timer);
+    stop();
+    signal.removeEventListener("abort", stop);
+  }
 }
 export async function createTracker({ files, model, wasm }) {
   const binary = URL.createObjectURL(wasm);
