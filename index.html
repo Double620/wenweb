@@ -32,7 +32,7 @@ if (location.pathname.endsWith("/index.html") && !location.hash) {
   document.head.append(preload);
 }
 </script><style>
-*{box-sizing:border-box}body{margin:0;color:#142442;background:#fbf5e9;font:17px/1.6 Georgia,"Noto Serif CJK SC","Songti SC",serif}a{color:inherit}button,select{font:inherit;cursor:pointer}a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #d99c25;outline-offset:3px}[hidden]{display:none!important}aside{position:fixed;inset:0 auto 0 0;width:21%;max-width:285px;display:flex;flex-direction:column;background:#0c1c39;color:#ffecc5;padding:4vh 2vw}aside>a:first-child{display:grid;text-align:center;justify-items:center;text-decoration:none;padding-bottom:3vh;border-bottom:1px solid #b5975b}aside img{width:clamp(70px,11vw,160px);border:2px solid #d9b863;border-radius:50%}aside b{font-size:clamp(30px,3.3vw,54px);line-height:1.2;margin-top:12px}nav{display:grid;gap:6px;padding:24px 0}nav a,.git{padding:9px 16px;text-decoration:none}nav a[aria-current]{background:#203b68;box-shadow:inset 3px 0 #d6af51}.git{margin-top:auto;border-top:1px solid #ab8f55}.paper{margin-left:min(21%,285px);min-height:100vh}.scroll{height:clamp(250px,30vw,450px);display:flex;align-items:center;padding:5%;color:#fff2d9;background:linear-gradient(90deg,#06163580,transparent 70%),url('assets/journal-static/home-banner.webp') center/cover}.scroll h1{font-size:clamp(36px,4.5vw,80px);line-height:1.2}.page{padding:24px 4.5% 50px}.page h2{font-size:clamp(28px,3vw,42px);margin:0;border-bottom:1px solid #a7803d}.entry{display:flex;align-items:center;gap:4%;padding:20px 0;border-bottom:1px solid #ccbc9d}.icon{width:31%;height:clamp(90px,10vw,150px);background:#0e2445;display:grid;place-items:center;color:#e6bd68}.icon img{width:100%;height:100%;object-fit:contain}.entry h3{font-size:clamp(19px,2vw,34px);margin:4px 0}.entry h3 a{text-decoration:none}.entry small{color:#705934}.go{text-underline-offset:4px}
+*{box-sizing:border-box}body{margin:0;color:#142442;background:#fbf5e9;font:17px/1.6 Georgia,"Noto Serif CJK SC","Songti SC",serif}a{color:inherit}button,select{font:inherit;cursor:pointer}a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #d99c25;outline-offset:3px}[hidden]{display:none!important}aside{position:fixed;inset:0 auto 0 0;width:21%;max-width:285px;display:flex;flex-direction:column;background:#0c1c39;color:#ffecc5;padding:4vh 2vw}aside>a:first-child{display:grid;text-align:center;justify-items:center;text-decoration:none;padding-bottom:3vh;border-bottom:1px solid #b5975b}aside img{width:clamp(70px,11vw,160px);border:2px solid #d9b863;border-radius:50%}aside b{font-size:clamp(30px,3.3vw,54px);line-height:1.2;margin-top:12px}nav{display:grid;gap:6px;padding:24px 0}nav a,.git{padding:9px 16px;text-decoration:none}nav a[aria-current]{background:#203b68;box-shadow:inset 3px 0 #d6af51}.git{margin-top:auto;border-top:1px solid #ab8f55}.paper{margin-left:min(21%,285px);min-height:100vh}.scroll{height:clamp(250px,30vw,450px)}.page{padding:24px 4.5% 50px}.page h2{font-size:clamp(28px,3vw,42px);margin:0;border-bottom:1px solid #a7803d}.entry{display:flex;align-items:center;gap:4%;padding:20px 0;border-bottom:1px solid #ccbc9d}.icon{width:31%;height:clamp(90px,10vw,150px);background:#0e2445;display:grid;place-items:center;color:#e6bd68}.icon img{width:100%;height:100%;object-fit:contain}.entry h3{font-size:clamp(19px,2vw,34px);margin:4px 0}.entry h3 a{text-decoration:none}.entry small{color:#705934}.go{text-underline-offset:4px}
 
 @media(max-width:680px){aside{position:static;width:100%;max-width:none;padding:10px 15px;display:grid;grid-template-columns:1fr auto}aside>a:first-child{display:flex;gap:8px;border:0;padding:0}aside img{width:42px}aside b{font-size:24px;margin:0}aside nav{display:flex;justify-content:space-between;grid-column:1/-1;padding:9px 0 0}nav a{padding:4px 12px}.git{grid-column:2;grid-row:1;border:0;margin:0;padding:8px}.paper{margin:0}.scroll{height:190px}.page{padding:17px}.entry{gap:12px}.icon{width:27%;height:75px}.grid{grid-template-columns:1fr;gap:0}.spec{font-size:12px}.hero{padding-bottom:42px}.hero p{font-size:14px}.labbody{padding:18px 12px}.metrics{gap:4px}th,td{font-size:13px}}
 .round-grid{grid-template-columns:minmax(245px,.8fr) minmax(0,1.4fr)}.replay{min-width:0}.replay .head{flex-wrap:wrap}.replay video{display:block;width:100%;height:clamp(230px,29vw,380px);background:#111511;object-fit:contain;margin:12px 0}.replay figcaption{margin:0;color:#c4cabe;font-size:14px}.replay figure{margin:0}.replay #clipTitle{font-size:15px;color:#f1bc6a}.modelGrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.round-grid,.modelGrid{grid-template-columns:1fr;gap:0}.replay video{height:auto;aspect-ratio:4/3}} #creative .ecosystem-cover{flex:none;overflow:hidden}#creative .ecosystem-cover img{object-fit:cover}#creative .entry p{margin:.25em 0 .45em;font-size:.94em;color:#544c43}@media(max-width:680px){#journal aside nav{flex-wrap:wrap;justify-content:space-around;gap:2px}#journal aside nav a{padding:5px clamp(4px,1.8vw,10px);white-space:nowrap}}
@@ -42,7 +42,50 @@ if (location.pathname.endsWith("/index.html") && !location.hash) {
 #journal .entry > .icon > img{display:block;width:100%;height:100%;object-fit:cover;object-position:left center}
 #journal .entry > div{position:relative;z-index:1;margin-left:35%;min-width:0;text-shadow:0 0 8px #fbf5e9,0 0 3px #fbf5e9}
 @media(max-width:680px){#journal .entry{min-height:115px}#journal .entry > div{margin-left:31%}}
-@media(max-width:680px) and (max-resolution:2.25dppx){.scroll{background-image:linear-gradient(90deg,#06163580,transparent 70%),url('assets/journal-static/home-banner-1280.webp')}}
+/* The moon borrows its gold-leaf texture from the sky in the same painting. */
+.scroll {
+  --landscape: url('assets/journal-static/home-banner.webp');
+  position: relative;
+  overflow: hidden;
+  background: #122749;
+}
+.scroll > * { position: absolute; pointer-events: none; }
+.mountains {
+  inset: 0;
+  background: linear-gradient(90deg, #06163566, transparent 62%), var(--landscape) 60% center / cover;
+}
+.moon {
+  top: 19%;
+  left: 15%;
+  height: 21%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff1c4a8, #edb65315 65%, #a97533aa),
+              var(--landscape) 59.3% 0 / 3100% auto;
+  box-shadow: inset 0 0 0 1px #ffedb589, 0 0 50px #ffcf7138;
+}
+.geese {
+  top: 40%;
+  left: 21%;
+  width: clamp(100px, 15%, 230px);
+  fill: #ffe5a7;
+}
+.river-mist {
+  inset: 0 -20%;
+  rotate: -4deg;
+  background:
+    radial-gradient(ellipse 22% 8% at 35% 63%, #cedff432, transparent),
+    radial-gradient(ellipse 25% 5% at 42% 68%, #dbe9ff40, transparent),
+    radial-gradient(ellipse 32% 7% at 70% 88%, #e0edff4a, transparent);
+}
+@media (max-width: 680px) {
+  .mountains { background-position: center, 78% center; }
+  .moon { left: 9%; top: 28%; height: 19%; }
+  .geese { left: 15%; top: 48%; width: 22%; }
+}
+@media (max-width: 680px) and (max-resolution: 2.25dppx) {
+  .scroll { --landscape: url('assets/journal-static/home-banner-1280.webp'); }
+}
 
 #journal .entry > .icon.xor-cover{width:auto;aspect-ratio:1024 / 948;max-width:66.6667%;-webkit-mask-image:linear-gradient(to right,#000 0%,#000 82%,transparent 100%);mask-image:linear-gradient(to right,#000 0%,#000 82%,transparent 100%)}
 #journal .entry > .icon.xor-cover > img{object-fit:contain;object-position:left center}
@@ -59,7 +102,20 @@ if (location.pathname.endsWith("/index.html") && !location.hash) {
 </style>
 <link rel="stylesheet" href="assets/collection/gallery.css?v=169cf48355">
 </head><body>
-<div id="journal"><aside><a href="#home"><img decoding="async" src="assets/journal-static/avatar.webp" srcset="assets/journal-static/avatar-128.webp 128w, assets/journal-static/avatar.webp 360w" sizes="(max-width:680px) 42px, clamp(70px,11vw,160px)" alt="托腮的小尾"><b>Double</b><span>学习手记</span></a><nav aria-label="博客导航"><a href="#home">首页</a><a href="#posts">文章</a><a href="#creative">创意实验室</a><a href="#archive">归档</a><a href="#about">关于</a></nav><a class="git" href="https://github.com/Double620">GitHub ↗</a></aside><main class="paper"><header class="scroll" aria-label="首页封面"></header><div id="home-sections"><section class="page" id="entries"><h2 id="listTitle">课程作业</h2><article class="entry"><a class="icon" href="/stardust/" aria-label="打开星尘操控实验室"><img loading="lazy" decoding="async" src="/stardust/art/cover.webp" srcset="assets/journal-static/stardust-512.webp 512w, assets/journal-static/stardust-896.webp 896w, /stardust/art/cover.webp 1000w" sizes="(max-width:680px) 64vw, 49vw" width="1000" height="470" alt=""></a><div><small>第三次作业 · 手势交互</small><h3><a href="/stardust/">星尘操控实验室</a></h3><a class="go" href="/stardust/">进入实验</a></div></article><article class="entry"><a class="icon xor-cover" href="/xor-lab/" aria-label="打开 XOR 实验"><img loading="lazy" decoding="async" src="assets/collection/full/xor-cover-dust2.webp" alt="" onerror="this.onerror=null;this.parentElement.classList.remove('xor-cover');this.src='assets/journal-static/xor-cover.webp'"></a><div><small>第二次作业 · 自学习</small><h3><a href="/xor-lab/">沙二：小型 MLP 学会 XOR</a></h3><a class="go" href="/xor-lab/">进入实验</a></div></article><article class="entry"><a class="icon" href="/agent/" aria-label="打开工具导航"><img loading="lazy" decoding="async" src="assets/journal-static/agent-cover.webp" alt=""></a><div><small>第一次作业 · wenweb</small><h3><a href="/agent/">我使用的 Agent</a></h3><a class="go" href="/agent/">查看作业</a></div></article></section>
+<div id="journal"><aside><a href="#home"><img decoding="async" src="assets/journal-static/avatar.webp" srcset="assets/journal-static/avatar-128.webp 128w, assets/journal-static/avatar.webp 360w" sizes="(max-width:680px) 42px, clamp(70px,11vw,160px)" alt="托腮的小尾"><b>Double</b><span>学习手记</span></a><nav aria-label="博客导航"><a href="#home">首页</a><a href="#posts">文章</a><a href="#creative">创意实验室</a><a href="#archive">归档</a><a href="#about">关于</a></nav><a class="git" href="https://github.com/Double620">GitHub ↗</a></aside><main class="paper">
+<header class="scroll" aria-label="首页封面">
+  <div class="mountains" aria-hidden="true"></div>
+  <div class="moon" aria-hidden="true"></div>
+  <svg class="geese" viewBox="0 0 180 72" aria-hidden="true">
+    <path d="M2 32Q15 30 22 39Q25 25 40 21Q27 28 24 42L21 43Q15 34 2 32Z"/>
+    <path d="M49 16Q59 13 66 19Q70 10 81 10Q71 13 68 22L65 23Q59 17 49 16Z"/>
+    <path d="M85 44Q94 38 102 45Q102 38 115 32Q106 39 104 48L102 49Q96 42 85 44Z"/>
+    <path d="M133 17Q140 14 146 19Q148 13 156 12Q149 15 147 22L145 22Q141 17 133 17Z"/>
+    <path d="M158 43Q164 41 168 44Q171 39 178 39Q172 41 169 46L167 46Q164 43 158 43Z"/>
+  </svg>
+  <div class="river-mist" aria-hidden="true"></div>
+</header>
+<div id="home-sections"><section class="page" id="entries"><h2 id="listTitle">课程作业</h2><article class="entry"><a class="icon" href="/stardust/" aria-label="打开星尘操控实验室"><img loading="lazy" decoding="async" src="/stardust/art/cover.webp" srcset="assets/journal-static/stardust-512.webp 512w, assets/journal-static/stardust-896.webp 896w, /stardust/art/cover.webp 1000w" sizes="(max-width:680px) 64vw, 49vw" width="1000" height="470" alt=""></a><div><small>第三次作业 · 手势交互</small><h3><a href="/stardust/">星尘操控实验室</a></h3><a class="go" href="/stardust/">进入实验</a></div></article><article class="entry"><a class="icon xor-cover" href="/xor-lab/" aria-label="打开 XOR 实验"><img loading="lazy" decoding="async" src="assets/collection/full/xor-cover-dust2.webp" alt="" onerror="this.onerror=null;this.parentElement.classList.remove('xor-cover');this.src='assets/journal-static/xor-cover.webp'"></a><div><small>第二次作业 · 自学习</small><h3><a href="/xor-lab/">沙二：小型 MLP 学会 XOR</a></h3><a class="go" href="/xor-lab/">进入实验</a></div></article><article class="entry"><a class="icon" href="/agent/" aria-label="打开工具导航"><img loading="lazy" decoding="async" src="assets/journal-static/agent-cover.webp" alt=""></a><div><small>第一次作业 · wenweb</small><h3><a href="/agent/">我使用的 Agent</a></h3><a class="go" href="/agent/">查看作业</a></div></article></section>
 <!-- Vincent van Gogh, The Starry Night (1889), public-domain painting. Source rendition: https://github.com/Impasto-Lab/Neural-Style-Transfer/blob/main/examples/starry_night.jpg -->
 <div id="starry-divider" aria-hidden="true" hidden><img src="assets/journal-static/starry-night.jpg" width="1024" height="640" alt="" loading="lazy" decoding="async" draggable="false"></div>
 <section class="page" id="creative" aria-labelledby="creative-title"><h2 id="creative-title">创意实验室</h2><article class="entry"><a class="icon ecosystem-cover" href="/genesis/" aria-label="进入创世纪生命演化沙盒"><img loading="lazy" decoding="async" src="/genesis/terrain.webp" srcset="assets/journal-static/terrain-512.webp 512w, assets/journal-static/terrain-896.webp 896w, /genesis/terrain.webp 980w" sizes="(max-width:680px) 64vw, 49vw" width="980" height="588" alt=""></a><div><small>像素生态 · 互动沙盒</small><h3><a href="/genesis/">创世纪 · 生命演化沙盒</a></h3><p>改变食物和变异率，观察兔、狐和蓝羽雀如何繁衍。</p><a class="go" href="/genesis/">进入溪谷</a></div></article><article class="entry"><a class="icon ecosystem-cover" href="/cosmic-garden/" aria-label="进入宇宙花园"><img loading="lazy" decoding="async" src="./Screenshot_20261128_005252_com_ss_android_ugc_aweme_FlowPageActivity_edit_2126395496704468.jpg" srcset="assets/journal-static/cosmic-512.webp 512w, assets/journal-static/cosmic-896.webp 896w, ./Screenshot_20261128_005252_com_ss_android_ugc_aweme_FlowPageActivity_edit_2126395496704468.jpg 1272w" sizes="(max-width:680px) 64vw, 49vw" width="1536" height="855" alt=""></a><div><small>天体物理 · 互动沙盒</small><h3><a href="/cosmic-garden/">宇宙花园</a></h3><p>投放一颗恒星，看它掠过黑洞；也可以在太阳系里创造天体。</p><a class="go" href="/cosmic-garden/">进入观测台</a></div></article></section></div><section class="page" id="archive" hidden><h2>作业归档</h2><h3>2026 年秋季</h3><p>第三次作业　<a href="/stardust/">星尘操控实验室</a></p><p>第二次作业　<a href="/xor-lab/">沙二 · 抢 A 大</a></p><p>第一次作业　<a href="/agent/">我使用的 Agent</a></p></section><section class="page" id="about" hidden><h2>关于手记</h2><p>神临</p><p><a href="./intro/">重看片头</a></p></section>
@@ -100,6 +156,73 @@ function route(){
   scrollTo(0,0);
 }
 addEventListener('hashchange',route);route();
+
+// Only the two decorative paintings respond to scroll. Keep the journal in normal flow.
+(() => {
+  const cover = document.querySelector('.scroll');
+  const mountains = cover.querySelector('.mountains');
+  const moon = cover.querySelector('.moon');
+  const geese = cover.querySelector('.geese');
+  const mist = cover.querySelector('.river-mist');
+  const divider = el('starry-divider');
+  const stars = divider.querySelector('img');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let frame = 0;
+
+  function paint() {
+    frame = 0;
+    if (cover.hidden) return;
+    const rect = cover.getBoundingClientRect();
+    const band = divider.getBoundingClientRect();
+    const center = band.top + band.height / 2;
+    // Start when the cover reaches the top, after the mobile navigation scrolls away.
+    const y = Math.min(rect.height, Math.max(0, -rect.top));
+    const offset = Math.max(-1, Math.min(1, 1 - 2 * center / innerHeight));
+    mountains.style.transform = `translateY(${y * .38}px)`;
+    moon.style.transform = `translateY(${y * .65}px)`;
+    geese.style.transform = `translate(${y * .32}px, ${y * .12}px)`;
+    mist.style.transform = `translate(${-y * .31}px, ${-y * .1}px)`;
+    stars.style.transform = `translateY(${-50 + offset * 13}%)`;
+  }
+
+  function schedule() {
+    if (!frame && !reduce.matches) frame = requestAnimationFrame(paint);
+  }
+
+  if (!('IntersectionObserver' in window) || !reduce.addEventListener) return;
+  const visible = new Set();
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) visible.add(entry.target);
+      else visible.delete(entry.target);
+    }
+    if (visible.size) {
+      addEventListener('scroll', schedule, { passive: true });
+      schedule();
+    } else {
+      removeEventListener('scroll', schedule);
+    }
+  });
+
+  function syncMotion() {
+    if (reduce.matches) {
+      observer.disconnect();
+      visible.clear();
+      removeEventListener('scroll', schedule);
+      removeEventListener('resize', schedule);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      for (const layer of [mountains, moon, geese, mist, stars]) layer.style.transform = '';
+      return;
+    }
+    observer.observe(cover);
+    observer.observe(stars);
+    addEventListener('resize', schedule);
+    schedule();
+  }
+  reduce.addEventListener('change', syncMotion);
+  syncMotion();
+})();
 </script>
 <script src="assets/collection/photos.js?v=3b70fdb031"></script>
 <script src="assets/collection/gallery.js?v=de3df2c88e"></script>
