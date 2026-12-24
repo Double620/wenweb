@@ -358,10 +358,52 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     }
     if (opt.bones)
       bones(c, points, rec.pos, 400 * rec.aspect, 400, center, 0.45);
+    if (g.guardActive) {
+      ring(c, rec.pos, 90, light, 2, g.guard / 1.6);
+      dial(c, rec.pos, 94, t, 1, 36);
+    }
+    if (rec.stable === "单指" || rec.stable === "双指") {
+      const marked = g.nearest(rec.pos, 155);
+      if (marked) {
+        ring(c, marked, marked.r + 7, light, 1.3);
+        dial(c, marked, marked.r + 12, t, 1, 8);
+      }
+    }
+    if (g.source === "hand" && g.charge >= 0.75)
+      dial(c, rec.pos, 126, t, 1, 32);
     ring(c, rec.pos, 14);
     star(c, rec.pos.x, rec.pos.y, 3);
   }
+  if (g.ward > 0) {
+    ring(c, p, 36, light, 2, g.ward / 1.6);
+    dial(c, p, 39, -t, 1, 18);
+  }
   c.restore();
+  if (camera.ready && opt.hand) {
+    const progress = g.sigils.length;
+    text(
+      c,
+      919,
+      680,
+      g.ward > 0
+        ? "护体 " + g.ward.toFixed(1) + " 秒"
+        : "星印 " + progress + " / 3",
+      14,
+      light,
+    );
+    text(
+      c,
+      919,
+      704,
+      g.guardActive
+        ? "反弹中"
+        : progress
+          ? Math.max(0, g.sigilUntil - t).toFixed(1) + " 秒"
+          : "六秒集齐",
+      13,
+      smoke,
+    );
+  }
   if (g.practice) return;
   text(c, 35, 26, "生命   " + p.hp + " / " + p.max, 15);
   text(c, 274, 26, "等级 " + pad(g.level), 14, light, "right");
@@ -439,7 +481,11 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     c,
     1246,
     684,
-    camera.ready ? rec.stable || "等待右手" : "键盘模式",
+    camera.ready
+      ? rec.stable || "等待右手"
+      : camera.active
+        ? "手势加载中"
+        : "键盘模式",
     16,
     light,
     "right",
@@ -452,7 +498,9 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
       ? rec.points.length
         ? "稳定度  " + Math.round(rec.progress * 100) + "%"
         : "追踪暂停"
-      : "WASD 移动   /   ESC 暂停",
+      : camera.active
+        ? camera.note
+        : "WASD 移动   /   ESC 暂停",
     13,
     smoke,
     "right",

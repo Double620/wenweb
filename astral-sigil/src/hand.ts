@@ -114,7 +114,9 @@ export class AstralHand {
   grace = 0;
   vx = 0;
   vy = 0;
+  lanceUntil = 0;
   reset() {
+    this.lanceUntil = 0;
     this.prev = "";
     this.grab = 0;
     this.spent = false;
@@ -123,6 +125,12 @@ export class AstralHand {
   update(g: Game, input: Input, dt: number) {
     const { gesture: s, palm: p, velocity: v } = input;
     const enter = this.prev !== s;
+    const cast = (k: number, q = 0) =>
+      g.cast(k, p, q, input.magic, k !== 1 || s === "单指");
+    if (input.magic && s === "张掌") {
+      g.guardPoint.x = p.x;
+      g.guardPoint.y = p.y;
+    } else g.guard = 0;
     if (!s) {
       if (g.source === "hand") {
         g.source = "";
@@ -131,8 +139,9 @@ export class AstralHand {
       this.reset();
       return;
     }
-    if (s === "单指") g.cast(1, p);
-    if (s === "双指" && enter) g.cast(2, p);
+    if (input.magic && s === "单指") this.lanceUntil = g.time + 2.3;
+    if (s === "单指" || (input.magic && g.time < this.lanceUntil)) cast(1);
+    if (s === "双指" && enter) cast(2);
     if (s === "握拳") {
       this.grace = 0.5;
       if (enter && g.cd[3] <= 0 && g.charge < 0) {
@@ -142,12 +151,12 @@ export class AstralHand {
     } else if (s === "张掌" && enter) {
       if (this.grace > 0 || g.source === "hand") {
         if (g.source === "hand" && g.charge >= 0) {
-          g.cast(4, p, g.charge);
+          cast(4, g.charge);
           g.charge = -1;
           g.source = "";
         }
         this.grace = 0;
-      } else if (this.prev !== "捏合") g.cast(3, p);
+      } else if (this.prev !== "捏合") cast(3);
     } else if ((this.grace -= dt) <= 0 && g.source === "hand") {
       g.source = "";
       g.charge = -1;
@@ -198,13 +207,14 @@ export class AstralHand {
         }
       } else if (!this.spent && this.pinch >= 0.36) {
         this.spent = true;
-        g.cast(5, p);
+        cast(5);
       }
     } else if (this.prev === "捏合") {
       const e = g.enemies.items.find((e) => e.id === this.grab);
       const speed = Math.hypot(this.vx, this.vy);
       if (e && e.k < 4 && speed > 365) {
         e.thrown = 0.52;
+        g.attune(6, e);
         e.seen = [];
         const factor = Math.min(1000, speed * 1.3) / speed;
         e.vx = this.vx * factor;

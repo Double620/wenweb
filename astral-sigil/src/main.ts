@@ -125,10 +125,15 @@ function home() {
       startBtn() +
       btn("lesson", "操作教学") +
       btn("settings", "游戏设置") +
-      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.0.0</small>',
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.1.0</small>',
   );
 }
 function calibration() {
+  if (
+    !(navigator as Navigator & { connection?: { saveData: boolean } })
+      .connection?.saveData
+  )
+    void cam.prime();
   cal = hold = 0;
   screen(
     "cal",
@@ -138,6 +143,7 @@ function calibration() {
       btn("camera", "开启摄像头", "action") +
       '</div></figure><div><em id="steps"></em><h3 id="ask"></h3><p id="tip"></p><div class="track"><i id="progress"></i></div><div class="row">识别手势<b id="pose">—</b></div><div class="row">稳定度<b id="stable">—</b></div><div class="row">手掌位置<b id="coords">—</b></div><footer>' +
       btn("enter", "校准完成，进入战斗", "action") +
+      btn("early", "先开战，保留手势识别", "action") +
       btn("skip", "跳过校准，使用键盘") +
       "</footer><small>画面仅在本机处理。WASD 移动，数字键 1–5 施法，Esc 暂停。</small></div></div></section>",
   );
@@ -153,8 +159,16 @@ function monitor(dt: number) {
       " · 稳定度 " +
       Math.floor(rec.progress * 100) +
       "%"
-    : cam.note;
+    : page === "cal" &&
+        !cam.active &&
+        cam.note === "摄像头未开启" &&
+        !(navigator as Navigator & { connection?: { saveData: boolean } })
+          .connection?.saveData
+      ? cam.loading + " · 摄像头未开启"
+      : cam.note;
   if (page !== "cal") return;
+  ui.querySelector<HTMLButtonElement>("[data-do=early]")!.hidden =
+    !cam.authorized || cal === 5;
   const c = $<HTMLCanvasElement>("camera").getContext("2d")!;
   c.clearRect(0, 0, 720, 540);
   if (cam.video.readyState >= 2) {
@@ -197,7 +211,7 @@ function monitor(dt: number) {
       ? "战斗中仍可随时使用键盘施法。"
       : cal === 4
         ? "其余三指保持伸展，指尖轻触。"
-        : "保持右手完整入镜，稳定停留片刻。";
+        : "右手完整入镜，稳定停留片刻。六秒内用三种不同手势施法，可召唤星陨并抵挡一次伤害。";
   $("progress").style.width = (cal + hold / 0.4) * 20 + "%";
   $("pose").textContent = rec.stable || "—";
   $("stable").textContent = points.length
@@ -349,7 +363,7 @@ function tutorial() {
           ),
         )
         .join("") +
-      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，星弹自动索敌。拾取金色碎片升级。点击左页或按 1–5 试法，按住 4 蓄力。战斗中按 Esc 暂停。</p><p>捏住普通敌人可拖动，快速挥手松开即可投掷。精英只能短暂牵引，首领无法抓取。</p><footer>' +
+      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，拾取碎片升级。点击左页或按 1–5 试法，按住 4 蓄力。Esc 暂停。</p><p>魔法之手 · 单指换势后续射 2.3 秒。捏住普通敌人，挥动松手可投掷。6 秒内用三种不同手势施法或投掷，掌心落星，1.6 秒内抵挡一次伤害。</p><footer>' +
       btn("camera", "开启摄像头", "action") +
       '<small id="note"></small></footer></section></div></section>',
   );
@@ -388,7 +402,15 @@ function report(final: boolean) {
             "</strong></div>",
         )
         .join("") +
-      "</div><h3>技能伤害</h3>" +
+      "</div>" +
+      (g.combos || g.reflects
+        ? "<p>三印共鸣　" +
+          g.combos +
+          " 次　 /　 反弹　" +
+          g.reflects +
+          " 枚</p>"
+        : "") +
+      "<h3>技能伤害</h3>" +
       attacks
         .map(
           (s, i) =>
@@ -449,7 +471,12 @@ function action(id: string) {
       home();
     }
   }
-  if (id === "skip" || id === "enter" || id === "restart") {
+  if (
+    id === "skip" ||
+    id === "enter" ||
+    id === "restart" ||
+    (id === "early" && cam.authorized)
+  ) {
     if (id === "skip") cam.stop();
     run(new Game());
   }

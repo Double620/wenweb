@@ -162,6 +162,32 @@ export class Game {
   time = 0;
   wave = 1;
   remaining = 54;
+  nextChoice = 0;
+  nextRaid = 21;
+  sigils: number[] = [];
+  sigilUntil = 0;
+  combos = 0;
+  ward = 0;
+  reflects = 0;
+  guard = 0;
+  guardPoint = { x: 0, y: 0 };
+  get guardActive() {
+    return this.guard > 0 && this.hand.prev === "张掌";
+  }
+  attune(k: number, at: Point) {
+    if (this.time >= this.sigilUntil) this.sigils = [];
+    if (this.sigils.includes(k)) return;
+    if (!this.sigils.length) this.sigilUntil = this.time + 6;
+    this.sigils.push(k);
+    if (this.sigils.length === 3) {
+      this.combos++;
+      this.ward = 1.6;
+      this.sigils = [];
+      this.sigilUntil = 0;
+      this.zone("meteor", this.nearest(at, 190) ?? at, 0.32, 172, 175, 7);
+      this.alert("三印共鸣 · 星陨护体");
+    }
+  }
   spawnIn = 0.8;
   serial = 0;
   kills = 0;
@@ -200,7 +226,7 @@ export class Game {
   }
   version = 1;
   get need() {
-    return 12 + this.level * 6;
+    return Math.round(26 + 16 * this.level + 0.45 * this.level * this.level);
   }
   get maxCharge() {
     return 2 * (1 - 0.2 * this.up[16]);
@@ -224,6 +250,7 @@ export class Game {
     this.charge = -1;
     this.source = "";
     this.hand.reset();
+    this.guard = 0;
   }
   choose(i: number) {
     if (this.status !== "pick" || this.choices[i] === undefined) return;
@@ -237,6 +264,10 @@ export class Game {
       }
       if (id === 4) this.p.hp = Math.min(this.p.max, this.p.hp + 40);
     }
+    this.nextChoice = Math.max(
+      this.nextChoice,
+      this.time + (this.reward ? 8 : 15),
+    );
     this.choices = [];
     this.reward = false;
     this.status = "play";
@@ -278,7 +309,7 @@ export class Game {
         y = side >= 2 ? 95 + (side - 2) * 524 : 100 + rand(510);
       } while (Math.hypot(p.x - x, p.y - y) < 305);
     }
-    const hp = Math.round(m.hp * (k === 5 ? 1 : 1 + (this.wave - 1) * 0.072));
+    const hp = Math.round(m.hp * (k === 5 ? 1 : 1 + (this.wave - 1) * 0.085));
     return this.enemies.add({
       x,
       y,
@@ -370,6 +401,12 @@ export class Game {
   hurt(amount: number) {
     const p = this.p;
     if (p.inv > 0 || this.practice || this.status !== "play") return;
+    if (this.ward > 0 && amount < 999) {
+      this.ward = 0;
+      p.inv = 0.48;
+      this.effect("ring", p, 0.26, 62);
+      return;
+    }
     p.hp = Math.max(0, p.hp - amount);
     p.inv = 0.86;
     this.shake = 0.19;
@@ -425,7 +462,7 @@ export class Game {
     this.lastKill = this.time;
     this.best = Math.max(this.best, this.streak);
     if (e.k !== 5) this.drops.add({ x: e.x, y: e.y, xp: monsters[e.k].xp });
-    if (Math.random() < this.up[23] * 0.08)
+    if (Math.random() < this.up[23] * 0.05)
       this.p.hp = Math.min(this.p.max, this.p.hp + 3);
     if (e.k === 5 && this.status === "play") {
       this.status = "won";
@@ -439,9 +476,9 @@ export class Game {
       if (dist(p, e) < r + e.r)
         this.hit(e, dmg, k, k === 3 ? 720 : 185, angle(p, e));
   }
-  spell(k: number, target: Point, q = 0) {
+  spell(k: number, target: Point, q = 0, guided = false) {
     const p = this.p;
-    let e = this.nearest(p);
+    let e = (guided ? this.nearest(target, 155) : undefined) ?? this.nearest(p);
     if (k === 1) {
       const n = 1 + this.up[9],
         a = e ? angle(p, e) : angle(p, target);
@@ -461,7 +498,7 @@ export class Game {
       for (let i = 0; e && i < 5 + 3 * this.up[12]; i++) {
         seen.push(e.id);
         this.effect("bolt", from, 0.22, 0, e.x - from.x, e.y - from.y);
-        this.hit(e, 46, 2);
+        this.hit(e, guided ? 52 : 41, 2);
         if (this.up[13] && e.k !== 5) e.stun = 1;
         from = e;
         e = this.nearest(e, 380, seen);
@@ -474,6 +511,8 @@ export class Game {
       const r = 104 + q * 172,
         d = 42 + q * 128;
       this.pulse(p, r, d, 4);
+      if (guided && q >= 0.75)
+        this.zone("meteor", target, 0.28, 126, d * 0.75, 4);
       this.shake = 0.12;
       if (this.up[17]) this.zone("echo", p, 0.38, r, d * 0.6, 4);
     } else if (k === 5)
@@ -486,7 +525,7 @@ export class Game {
         5,
       );
   }
-  cast(k: number, target: Point, q = 0) {
+  cast(k: number, target: Point, q = 0, guided = false, inscribe = true) {
     if (this.cd[k - 1] > 0 || ((k === 1 || k === 2) && !this.nearest(this.p)))
       return false;
     if (k !== this.lastSkill && this.lastSkill) {
@@ -500,7 +539,11 @@ export class Game {
     this.delays[k - 1] = this.cd[k - 1] =
       skills[k - 1][3] * (1 - 0.1 * this.up[8]) * this.relic("cooldown", 1);
     this.p.cast = 0.24;
-    this.spell(k, target, q);
+    if (guided) {
+      if (inscribe) this.attune(k, target);
+      if (k === 3) this.guard = 1.6;
+    }
+    this.spell(k, target, q, guided);
     if (Math.random() < this.relic("cast"))
       this.zone("twin", target, 0.18, 0, q, k);
     this.history.push(k);
@@ -532,8 +575,8 @@ export class Game {
     if (Math.hypot(p.vx, p.vy) > 10) p.walk += dt * 11;
     const e = this.nearest(p);
     if (this.auto <= 0 && e && !this.practice) {
-      this.shot(p, angle(p, e), 0, 25, 575);
-      this.auto = 0.44 / (1 + 0.12 * this.up[1]);
+      this.shot(p, angle(p, e), 0, 16, 575);
+      this.auto = 0.54 / (1 + 0.12 * this.up[1]);
       if (!input.dx) p.face = Math.sign(e.x - p.x) || 1;
     }
     this.hand.update(this, input, dt);
@@ -572,6 +615,19 @@ export class Game {
       if (s.x < 25 || s.y < 30 || s.x > 1255 || s.y > 680) s.life = 0;
       if (s.life <= 0) continue;
       if (s.k < 0) {
+        if (this.guardActive && dist(s, this.guardPoint) < 90) {
+          this.reflects++;
+          const e = this.nearest(s);
+          const a = e ? angle(s, e) : Math.atan2(-s.vy, -s.vx);
+          s.k = 3;
+          s.vx = Math.cos(a) * 560;
+          s.vy = Math.sin(a) * 560;
+          s.dmg = 58;
+          s.track = 0;
+          s.life = 1.8;
+          this.effect("spark", s, 0.24, 9);
+          continue;
+        }
         if (dist(s, this.p) < 15) {
           this.hurt(s.dmg);
           s.life = 0;
@@ -615,6 +671,9 @@ export class Game {
     this.p.cast -= dt;
     this.p.inv -= dt;
     this.switchBuff -= dt;
+    this.ward -= dt;
+    this.guard -= dt;
+    if (this.time >= this.sigilUntil && this.sigils.length) this.sigils = [];
     this.banner -= dt;
     for (let i = 0; i < 5; i++) this.cd[i] = Math.max(0, this.cd[i] - dt);
     if (this.practice) {
@@ -657,7 +716,12 @@ export class Game {
       }
     }
     this.fx.prune((f) => f.life <= 0);
-    if (!this.practice && this.status === "play" && this.xp >= this.need) {
+    if (
+      !this.practice &&
+      this.status === "play" &&
+      this.time >= this.nextChoice &&
+      this.xp >= this.need
+    ) {
       this.xp -= this.need;
       this.level++;
       this.offer(false, input.magic);

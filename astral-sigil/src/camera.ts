@@ -9,6 +9,46 @@ export class Camera {
   private worker?: Worker;
   private timer = 0;
   private stream?: MediaStream;
+  private preparation?: Promise<unknown>;
+  private download?: AbortController;
+  private cached = false;
+  loading = "准备识别模型";
+  get authorized() {
+    return !!this.video.srcObject;
+  }
+  // Preload public assets only. Video always requires an explicit click.
+  prime() {
+    if (this.preparation) return this.preparation;
+    const { signal } = (this.download = new AbortController());
+    this.loading = "准备识别模型";
+    const url = new URL("./vision/tracker-assets.js?v=1.1", document.baseURI)
+      .href;
+    let bytes = 0;
+    const task = import(/* @vite-ignore */ url)
+      .then(({ prepareTracker }) => {
+        signal.throwIfAborted();
+        return prepareTracker(signal, (n: number) => {
+          if (signal.aborted) return;
+          bytes += n;
+          this.loading = "加载模型 · " + (bytes / 1048576).toFixed(1) + " MB";
+          if (this.authorized) this.note = this.loading;
+        });
+      })
+      .then((assets) => {
+        signal.throwIfAborted();
+        this.cached = true;
+        this.loading = "模型已就绪";
+        return assets;
+      });
+    task.catch(() => {
+      if (this.preparation === task) {
+        this.preparation = undefined;
+        this.loading = "可再次尝试加载模型";
+      }
+    });
+    this.preparation = task;
+    return task;
+  }
   constructor(public confirm: () => number) {
     this.video.muted = true;
     this.video.playsInline = true;
@@ -16,9 +56,15 @@ export class Camera {
   stop(message = "摄像头未开启") {
     this.active = this.ready = false;
     this.controller?.abort();
+    if (!this.cached) {
+      this.download?.abort();
+      this.preparation = undefined;
+    }
+
     clearInterval(this.timer);
     this.worker?.terminate();
     this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = undefined;
     this.video.srcObject = null;
     this.rec.lost();
     this.note = message;
@@ -32,6 +78,7 @@ export class Camera {
       if (!signal.aborted) this.stop(message);
     };
     try {
+      const preparation = this.prime();
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
@@ -51,19 +98,10 @@ export class Camera {
         fail("摄像头已断开，可使用键盘");
       await this.video.play();
       if (signal.aborted) return;
-      this.note = "正在加载本地手势模型";
-      const url = new URL("./vision/tracker-assets.js", document.baseURI).href;
-      const { prepareTracker } = await import(/* @vite-ignore */ url);
-      let bytes = 0;
-      const assets = await prepareTracker(signal, (size: number) => {
-        bytes += size;
-        if (!signal.aborted) {
-          this.note =
-            "正在加载本地手势模型 · " + (bytes / 1048576).toFixed(1) + " MB";
-        }
-      });
+      this.note = this.loading;
+      const assets = await preparation;
       if (signal.aborted) return;
-      this.note = "正在加载本地手势模型 · 100%";
+      this.note = "正在启动手势识别";
       const worker = (this.worker = new Worker(
         new URL("./vision/tracker-worker.js", document.baseURI),
       ));

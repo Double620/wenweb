@@ -12,24 +12,43 @@ export function wave(g: Game, dt: number, magic: boolean) {
     g.cleared = g.wave++;
     g.remaining = g.wave === 10 ? 150 : 54;
     g.spawnIn = 1;
-    for (const d of g.drops.items) g.xp += d.xp;
+    // Recover only a fraction of missed drops. Keep XP above the threshold
+    // banked until the next choice window instead of chaining menus.
+    let missed = 0;
+    for (const d of g.drops.items) missed += d.xp;
+    g.xp += Math.floor(missed * 0.4);
+    g.nextRaid = 21;
     g.drops.clear();
     g.enemies.clear();
     g.areas = [];
     g.shots.clear();
     g.cancel();
-    g.p.hp = Math.min(g.p.max, g.p.hp + 12);
+    g.p.hp = Math.min(g.p.max, g.p.hp + 7);
     g.alert(g.wave === 10 ? "观星者 · 降临" : "第 " + g.wave + " 波");
     if (g.wave === 10) {
       g.spawn(5);
-      g.p.hp = g.p.max;
+      g.p.hp = Math.max(g.p.hp, Math.ceil(g.p.max * 0.65));
     } else if (g.wave % 2 === 0) g.spawn(4);
     if (g.cleared % 2 === 0) g.offer(true, magic);
   }
   if (g.wave === 10) return;
+  if (g.wave >= 3 && (g.nextRaid -= dt) <= 0 && g.enemies.items.length < 76) {
+    // Two flanks close in together. The far-side ranged enemy forces a route change.
+    g.nextRaid = 22;
+    const row = 155 + rand(395);
+    for (const x of [90, 1190]) {
+      if (Math.abs(x - g.p.x) < 240) continue;
+      g.spawn(1, x, row);
+      g.spawn(g.wave >= 6 ? 3 : 0, x, row + 42);
+      g.spawn(0, x, row - 42);
+    }
+    g.spawn(2);
+    if (g.wave >= 7) g.spawn(4);
+    g.alert("两翼来袭");
+  }
   g.spawnIn -= dt;
   if (g.spawnIn <= 0 && g.enemies.items.length < 92) {
-    g.spawnIn = 1.55 - g.wave * 0.098;
+    g.spawnIn = 1.42 - g.wave * 0.083;
     for (let j = 0; j < (g.wave >= 6 ? 3 : 2); j++) {
       const n = rand(1);
       g.spawn(
@@ -145,7 +164,7 @@ export function think(g: Game, e: Enemy, dt: number) {
   arena(e);
   if (e.stun > 0) return;
   e.timer -= dt;
-  let speed = m.speed * (1 + g.wave * 0.025);
+  let speed = m.speed * (1.06 + g.wave * 0.031);
   if (k === 5) boss(g, e, dt);
   else if (e.wind > 0) {
     e.wind -= dt;
@@ -160,8 +179,8 @@ export function think(g: Game, e: Enemy, dt: number) {
         e.timer = 2.5;
       }
       if (k === 2) {
-        volley(g, e, 3, e.dir, 0.22, 154);
-        e.timer = 2.85 + rand(0.75);
+        volley(g, e, 3, e.dir, 0.22, 174);
+        e.timer = 2.55 + rand(0.65);
       }
       if (k === 4) {
         volley(g, e, 10, e.dir, tau / 10, 128);
