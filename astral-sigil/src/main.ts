@@ -125,7 +125,7 @@ function home() {
       startBtn() +
       btn("lesson", "操作教学") +
       btn("settings", "游戏设置") +
-      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.1.0</small>',
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.1.1</small>',
   );
 }
 function calibration() {

@@ -20,7 +20,8 @@ const gold = "#c5a46d",
   dark = "#111115",
   smoke = "#aaa5bb";
 const arena = new Image();
-arena.src = "./art/arena.png";
+arena.fetchPriority = "low";
+arena.src = "./art/arena.webp";
 function line(
   c: C,
   x: number,
