@@ -54,8 +54,16 @@ export class Camera {
       this.note = "正在加载本地手势模型";
       const url = new URL("./vision/tracker-assets.js", document.baseURI).href;
       const { prepareTracker } = await import(/* @vite-ignore */ url);
-      const assets = await prepareTracker(signal, () => {});
+      let bytes = 0;
+      const assets = await prepareTracker(signal, (size: number) => {
+        bytes += size;
+        if (!signal.aborted) {
+          this.note =
+            "正在加载本地手势模型 · " + (bytes / 1048576).toFixed(1) + " MB";
+        }
+      });
       if (signal.aborted) return;
+      this.note = "正在加载本地手势模型 · 100%";
       const worker = (this.worker = new Worker(
         new URL("./vision/tracker-worker.js", document.baseURI),
       ));
@@ -94,7 +102,7 @@ export class Camera {
       worker.postMessage({ type: "load", assets });
       this.timer = window.setInterval(() => {
         const time = performance.now();
-        if ((busy || !this.ready) && time - sent > 12000)
+        if ((busy || !this.ready) && time - sent > (this.ready ? 12000 : 75000))
           return fail("识别超时，可重试或使用键盘");
         if (
           !this.ready ||

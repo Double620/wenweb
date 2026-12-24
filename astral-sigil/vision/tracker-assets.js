@@ -20,7 +20,7 @@ async function download(url, signal, progress, retry, packed, phase, name) {
   const cancel=()=>timeout.abort();
   signal.addEventListener('abort',cancel,{once:true});
   let timer,reader;
-  const reset=()=>{clearTimeout(timer);timer=setTimeout(cancel,35000);};
+  const reset=()=>{clearTimeout(timer);timer=setTimeout(cancel,180000);};
   const start=performance.now();
   try{
     if(signal.aborted)throw new DOMException('Stopped','AbortError');
@@ -89,7 +89,9 @@ async function readAsset(url, cache, signal, progress, report) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const packed = !url.pathname.endsWith('pose_landmarker_lite.task') && attempt === 0 && typeof DecompressionStream === 'function';
-      const source = new URL(key);
+      // Keep the digest in CacheStorage. Request the canonical static path
+      // so a CDN can serve a previously cached copy even on slow links.
+      const source = new URL(url);
       if (packed) source.pathname += '.gz';
       let bytes;
       if(source.pathname.endsWith('pose_landmarker_lite.task')){
