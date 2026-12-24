@@ -45,7 +45,10 @@ function obj(key: string) {
   }
 }
 const opt = { ...defaults, ...obj("settings") },
-  cam = new Camera(() => opt.confirm);
+  cam = new Camera(
+    () => opt.confirm,
+    () => opt.reversed,
+  );
 const poses = ["张掌", "握拳", "单指", "双指", "捏合"];
 type Page =
   | "home"
@@ -125,7 +128,7 @@ function home() {
       startBtn() +
       btn("lesson", "操作教学") +
       btn("settings", "游戏设置") +
-      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.1.2</small>',
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.2.0</small>',
   );
 }
 function calibration() {
@@ -140,8 +143,9 @@ function calibration() {
     '<section class="sheet cal">' +
       header("手势校准", "home", "返回主菜单") +
       '<div class="split"><figure><canvas id="camera" width="720" height="540"></canvas><div class="row"><span id="note" aria-live="polite"></span>' +
+      btn("mirror", "切换镜像") +
       btn("camera", "开启摄像头", "action") +
-      '</div></figure><div><em id="steps"></em><h3 id="ask"></h3><p id="tip"></p><div class="track"><i id="progress"></i></div><div class="row">识别手势<b id="pose">—</b></div><div class="row">稳定度<b id="stable">—</b></div><div class="row">手掌位置<b id="coords">—</b></div><footer>' +
+      '</div></figure><div><em id="steps"></em><h3 id="ask"></h3><p id="tip"></p><div class="track"><i id="progress"></i></div><div class="row">识别手势<b id="pose">—</b></div><div class="row">确认进度<b id="stable">—</b></div><div class="row">识别帧率与耗时<b id="stats">—</b></div><div class="row">手掌位置<b id="coords">—</b></div><footer>' +
       btn("enter", "校准完成，进入战斗", "action") +
       btn("early", "先开战，保留手势识别", "action") +
       btn("skip", "跳过校准，使用键盘") +
@@ -155,8 +159,8 @@ function monitor(dt: number) {
   const camera = ui.querySelector<HTMLButtonElement>("[data-do=camera]")!;
   camera.textContent = cam.active ? "关闭摄像头" : "开启摄像头";
   $("note").textContent = points.length
-    ? (rec.stable || "正在识别") +
-      " · 稳定度 " +
+    ? (rec.tracking ? rec.stable || "正在识别" : "重新追踪") +
+      " · 确认进度 " +
       Math.floor(rec.progress * 100) +
       "%"
     : page === "cal" &&
@@ -169,9 +173,12 @@ function monitor(dt: number) {
   if (page !== "cal") return;
   ui.querySelector<HTMLButtonElement>("[data-do=early]")!.hidden =
     !cam.authorized || cal === 5;
+  const mirror = ui.querySelector<HTMLButtonElement>("[data-do=mirror]")!;
+  mirror.hidden = !cam.authorized;
+  mirror.textContent = opt.reversed ? "恢复镜像" : "切换镜像";
   const c = $<HTMLCanvasElement>("camera").getContext("2d")!;
   c.clearRect(0, 0, 720, 540);
-  if (cam.video.readyState >= 2) {
+  if (cam.authorized && cam.video.readyState >= 2) {
     const w = Math.min(
         720,
         (540 * cam.video.videoWidth) / cam.video.videoHeight,
@@ -180,7 +187,7 @@ function monitor(dt: number) {
     c.save();
     c.filter = "grayscale(1) brightness(.78)";
     c.translate(360, 270);
-    c.scale(-1, 1);
+    c.scale(opt.reversed ? 1 : -1, 1);
     c.drawImage(cam.video, -w / 2, -h / 2, w, h);
     c.restore();
     bones(c, points, { x: 360, y: 270 }, w, h);
@@ -193,9 +200,9 @@ function monitor(dt: number) {
     c.fillStyle = "#aaa6af";
     c.fillText("开启摄像头后，右手掌心朝向镜头", 360, 312);
   }
-  if (cal < 5 && rec.stable === poses[cal] && rec.candidate === rec.stable)
-    hold += dt;
-  else hold = 0;
+  if (cal < 5 && rec.stable === poses[cal] && rec.candidate === rec.stable) {
+    if (rec.tracking) hold += dt;
+  } else hold = 0;
   if (hold >= 0.4) {
     cal++;
     hold = 0;
@@ -213,8 +220,9 @@ function monitor(dt: number) {
         ? "其余三指保持伸展，指尖轻触。"
         : "右手完整入镜，稳定停留片刻。六秒内用三种不同手势施法，可召唤星陨并抵挡一次伤害。";
   $("progress").style.width = (cal + hold / 0.4) * 20 + "%";
-  $("pose").textContent = rec.stable || "—";
-  $("stable").textContent = points.length
+  $("pose").textContent = !rec.tracking ? "—" : rec.stable || "正在确认";
+  $("stats").textContent = cam.ready ? cam.stats : "—";
+  $("stable").textContent = rec.tracking
     ? Math.floor(rec.progress * 100) + "%"
     : "—";
   $("coords").textContent = points.length
@@ -297,6 +305,7 @@ function settings() {
     ["damage", "伤害数字"],
     ["bones", "手部骨骼"],
     ["hand", "魔法之手"],
+    ["reversed", "摄像头已镜像"],
   ];
   screen(
     "settings",
@@ -328,7 +337,7 @@ function settings() {
             "row",
           )
         : "") +
-      "<footer><small>按 Esc 返回　 /　 设置自动保存在此设备</small></footer></section></section>",
+      "<footer><small>若右手被持续认作左手，请切换「摄像头已镜像」。</small></footer></section></section>",
   );
   $("delay").oninput = (e) => {
     opt.confirm = Number((e.target as HTMLInputElement).value);
@@ -456,6 +465,12 @@ function action(id: string) {
   if (id === "home") home();
   if (id === "start") calibration();
   if (id === "lesson") tutorial();
+  if (id === "mirror") {
+    opt.reversed = !opt.reversed;
+    cam.rec.lost();
+    hold = 0;
+    put("settings", opt);
+  }
   if (id === "camera") {
     if (cam.active) {
       cam.stop();
@@ -498,6 +513,7 @@ function action(id: string) {
   if (id.startsWith("toggle")) {
     const key = id.slice(6);
     opt[key] = !opt[key];
+    if (key === "reversed") cam.rec.lost();
     put("settings", opt);
     settings();
   }
@@ -612,6 +628,7 @@ function frame(now: number) {
     input.dx = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
     input.dy = Number(keys.has("KeyS")) - Number(keys.has("KeyW"));
     input.gesture = cam.rec.stable;
+    input.trackingGap = !cam.rec.tracking && !!cam.rec.points.length;
     input.palm = cam.rec.pos;
     input.velocity = cam.rec.vel;
     input.magic = cam.ready && opt.hand;

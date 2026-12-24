@@ -126,6 +126,7 @@ export const defaults = {
   damage: true,
   bones: true,
   hand: true,
-  confirm: 150,
+  confirm: 100,
+  reversed: false,
 };
 export type Options = typeof defaults;

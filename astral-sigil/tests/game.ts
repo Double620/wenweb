@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { Game, idle } from "../src/combat";
-import { Recognition, classify } from "../src/hand";
+import { Recognition, classify, selectHand } from "../src/hand";
 import { wave, think, zones } from "../src/waves";
 import { pose } from "./poses";
 import { dist } from "../src/catalog";
@@ -18,6 +18,57 @@ for (const name of ["张掌", "握拳", "单指", "双指", "捏合"]) {
   }
   r.check(381);
   assert.equal(r.stable, "");
+}
+{
+  const r = new Recognition();
+  const raw = pose("单指", 1, 0.08);
+  const detect = (side: string, score: number, reverse = false) =>
+    selectHand(
+      { landmarks: [raw], labels: [side], scores: [score] },
+      r,
+      reverse,
+    );
+  assert.equal(detect("Left", 0.99), undefined);
+  assert.equal(detect("Right", 0.51), undefined);
+  assert.equal(detect("Left", 0.98, true)?.[0].x, raw[0].x);
+  const hand = detect("Right", 0.99)!;
+  assert.equal(hand[0].x, 1 - raw[0].x);
+  for (let i = 0; i < 4; i++) r.feed(hand, (i * 1000) / 30, 100);
+  assert.equal(r.stable, "单指");
+  assert(detect("Left", 0.56));
+  assert.equal(detect("Left", 0.97), undefined);
+  r.feed([], 60, 100);
+  assert(r.tracking);
+  r.feed(pose("握拳", 1, 0.34), 133, 100);
+  assert(!r.tracking);
+  r.feed(hand, 166, 100);
+  assert(r.tracking);
+  assert.equal(r.vel.x, 0);
+  r.feed([], 200, 100);
+  assert(!r.tracking);
+  assert.equal(r.stable, "单指");
+  r.check(387);
+  assert.equal(r.stable, "");
+  for (let t = 0; t <= 375; t += 125) r.feed(raw, t, 100, 4 / 3, t + 107);
+  r.check(600);
+  assert(r.tracking);
+  assert.equal(r.stable, "单指");
+}
+{
+  const r = new Recognition();
+  const thumb = pose("握拳");
+  thumb[4] = { x: 0.1, y: 0.15, z: 0 };
+  assert.equal(classify(thumb, 4 / 3).kind, "过渡");
+  for (let j = 0; j < 5; j++)
+    r.feed(pose(j === 2 ? "张掌" : "握拳"), j * 33, 100);
+  assert.equal(r.stable, "握拳");
+  for (let j = 5; j < 20; j++)
+    r.feed(pose(j % 2 ? "张掌" : "握拳"), j * 33, 100);
+  assert.equal(r.stable, "过渡");
+  const bad = pose("张掌");
+  bad[7].x = NaN;
+  r.feed(bad, 660, 100);
+  assert(!r.tracking);
 }
 const input = idle();
 input.magic = true;
@@ -241,3 +292,19 @@ assert(simulate(false).wave < 5);
   assert(!g.combos && !g.guardActive);
 }
 console.log("Targeting, parry, ward, upgrade spacing and hand toggle OK");
+{
+  const g = new Game(true),
+    i = idle(),
+    e = g.spawn(0, 640, 350);
+  i.magic = true;
+  i.gesture = "捏合";
+  i.velocity.x = 900;
+  g.hand.update(g, i, dt);
+  assert.equal(g.hand.grab, e.id);
+  i.trackingGap = true;
+  g.hand.update(g, i, dt);
+  i.trackingGap = false;
+  i.gesture = "张掌";
+  g.hand.update(g, i, dt);
+  assert.equal(e.thrown, 0);
+}

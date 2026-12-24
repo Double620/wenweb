@@ -483,7 +483,9 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     1246,
     684,
     camera.ready
-      ? rec.stable || "等待右手"
+      ? rec.tracking
+        ? rec.stable || "正在识别"
+        : "等待右手"
       : camera.active
         ? "手势加载中"
         : "键盘模式",
@@ -496,8 +498,8 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     1246,
     706,
     camera.ready
-      ? rec.points.length
-        ? "稳定度  " + Math.round(rec.progress * 100) + "%"
+      ? rec.tracking
+        ? camera.stats
         : "追踪暂停"
       : camera.active
         ? camera.note

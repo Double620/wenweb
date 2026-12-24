@@ -106,6 +106,7 @@ export type Input = {
   pressed: Set<number>;
   magic: boolean;
   gesture: string;
+  trackingGap?: boolean;
   palm: Point;
   velocity: Point;
 };
