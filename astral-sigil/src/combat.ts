@@ -11,6 +11,15 @@ import {
   rand,
   tau,
 } from "./catalog";
+import {
+  view,
+  resolve,
+  entry,
+  blocked,
+  shallow,
+  shrines,
+  lineClear,
+} from "./world";
 import { think, wave, zones } from "./waves";
 import { AstralHand } from "./gauntlet";
 import type { Landmark } from "./hand";
@@ -85,16 +94,29 @@ export class Pool<T extends object> {
 }
 // 64 px cells. Rebuilt after movement so piercing shots see a consistent frame.
 class Grid {
-  cells = Array.from({ length: 22 * 14 }, () => [] as Enemy[]);
+  cells = new Map<number, Enemy[]>();
+  private pool: Enemy[][] = [];
+  private index(p: Point) {
+    return (p.x >> 6) + 256 * (p.y >> 6);
+  }
   fill(enemies: Enemy[]) {
-    for (const c of this.cells) c.length = 0;
-    for (const e of enemies) this.cells[(e.x >> 6) + 22 * (e.y >> 6)]?.push(e);
+    for (const list of this.cells.values()) {
+      list.length = 0;
+      this.pool.push(list);
+    }
+    this.cells.clear();
+    for (const e of enemies) {
+      const id = this.index(e);
+      let list = this.cells.get(id);
+      if (!list) this.cells.set(id, (list = this.pool.pop() ?? []));
+      list.push(e);
+    }
   }
   near(p: Point, cb: (e: Enemy) => void) {
-    const i = (p.x >> 6) + 22 * (p.y >> 6);
-    for (let y = i - 22; y <= i + 22; y += 22)
+    const i = this.index(p);
+    for (let y = i - 256; y <= i + 256; y += 256)
       for (let x = y - 1; x <= y + 1; x++) {
-        const list = this.cells[x];
+        const list = this.cells.get(x);
         if (list) for (const e of list) if (e.hp > 0) cb(e);
       }
   }
@@ -211,6 +233,14 @@ export class Game {
   message = "";
   banner = 0;
   practice = false;
+  fountains: number[] = [];
+  get view() {
+    return this.practice ? { x: 0, y: 0 } : view(this.p);
+  }
+  confine(p: Point, r: number) {
+    if (this.practice) arena(p, r);
+    else resolve(p, r);
+  }
   cleared = 0;
   constructor(practice = false) {
     this.practice = practice;
@@ -256,6 +286,10 @@ export class Game {
     }
     Object.assign(g, d);
     if (g.status === "play") g.evolution();
+    g.confine(g.p, 12);
+    for (const e of g.enemies.items) g.confine(e, e.r);
+    for (const d of g.drops.items) g.confine(d, 3);
+    if (g.core) g.confine(g.core, 26);
     g.grid.fill(g.enemies.items);
     g.cancel();
     return g;
@@ -358,13 +392,10 @@ export class Game {
   spawn(k: number, x?: number, y?: number) {
     const m = monsters[k],
       p = this.p;
-    if (x === undefined || y === undefined) {
-      do {
-        const side = Math.floor(rand(4));
-        x = side < 2 ? 82 + side * 1116 : 90 + rand(1100);
-        y = side >= 2 ? 95 + (side - 2) * 524 : 100 + rand(510);
-      } while (Math.hypot(p.x - x, p.y - y) < 305);
-    }
+    const pt = x === undefined || y === undefined ? entry(p) : { x, y };
+    this.confine(pt, m.r);
+    x = pt.x;
+    y = pt.y;
     const hp = Math.round(m.hp * (k === 5 ? 1 : 1 + (this.wave - 1) * 0.085));
     return this.enemies.add({
       x,
@@ -391,13 +422,19 @@ export class Game {
       seen: [],
     });
   }
-  nearest(p: Point, r = 2000, exclude?: number[], ordinary = false) {
+  nearest(
+    p: Point,
+    r = 2000,
+    exclude?: number[],
+    ordinary = false,
+    sight = false,
+  ) {
     let found: Enemy | undefined;
     for (const e of this.enemies.items) {
       if (e.hp <= 0 || exclude?.includes(e.id) || (ordinary && e.k >= 4))
         continue;
       const d = dist(p, e);
-      if (d < r) {
+      if (d < r && (!sight || this.practice || lineClear(p, e))) {
         r = d;
         found = e;
       }
@@ -542,7 +579,7 @@ export class Game {
       );
       e.x += (at.x - e.x) * f;
       e.y += (at.y - e.y) * f;
-      arena(e);
+      this.confine(e, e.r);
       if (tick) this.hit(e, 8, 4);
     }
   }
@@ -560,7 +597,7 @@ export class Game {
       const push = Math.min(gap, dt * (e.k === 3 ? 210 : 750));
       e.x += Math.cos(a) * push;
       e.y += Math.sin(a) * push;
-      arena(e);
+      this.confine(e, e.r);
       e.dash = 0;
       if (e.k !== 3) {
         e.wind = 0;
@@ -621,15 +658,30 @@ export class Game {
     const p = this.p,
       mag = Math.hypot(input.dx, input.dy) || 1,
       acc = 1 - Math.exp(-dt * 18),
-      speed = 193 * (1 + 0.1 * this.up[2]);
+      speed =
+        193 *
+        (1 + 0.1 * this.up[2]) *
+        (!this.practice && shallow(p) ? 0.72 : 1);
     p.vx += ((input.dx / mag) * speed - p.vx) * acc;
     p.vy += ((input.dy / mag) * speed - p.vy) * acc;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    arena(p, 8);
+    this.confine(p, 12);
+    if (!this.practice && p.hp < p.max)
+      shrines.forEach((s, i) => {
+        if (!this.fountains.includes(i) && dist(p, s) < 50) {
+          this.fountains.push(i);
+          p.hp = Math.min(p.max, p.hp + 30);
+          this.effect("ring", p, 0.65, 120);
+          this.alert("星泉 · 生命恢复");
+        }
+      });
     if (Math.abs(p.vx) > 10) p.face = Math.sign(p.vx);
     if (Math.hypot(p.vx, p.vy) > 10) p.walk += dt * 11;
-    const e = this.nearest(p);
+    const e =
+      this.auto <= 0 && !this.practice
+        ? this.nearest(p, 1020, undefined, false, true)
+        : undefined;
     if (this.auto <= 0 && e && !this.practice) {
       const count = 1 + this.up[9];
       for (let j = 0; j < count; j++)
@@ -661,7 +713,14 @@ export class Game {
       }
       s.x += s.vx * dt;
       s.y += s.vy * dt;
-      if (s.x < 25 || s.y < 30 || s.x > 1255 || s.y > 680) s.life = 0;
+      if (
+        this.practice
+          ? s.x < 25 || s.y < 30 || s.x > 1255 || s.y > 680
+          : blocked(s, 3)
+      ) {
+        s.life = 0;
+        this.effect("spark", s, 0.13, 4);
+      }
       if (s.life <= 0) continue;
       if (s.k < 0) {
         if (this.guardActive && dist(s, this.guardPoint) <= this.guardRadius) {
@@ -672,7 +731,7 @@ export class Game {
             continue;
           }
           this.reflects++;
-          const e = this.nearest(s);
+          const e = this.nearest(s, 1020, undefined, false, true);
           const a = e ? angle(s, e) : Math.atan2(-s.vy, -s.vx);
           s.k = 3;
           s.vx = Math.cos(a) * 560;

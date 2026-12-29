@@ -144,6 +144,7 @@ export class AstralHand {
   guided = false;
   private grip = false;
   private speed = 0;
+  private lastScreen = { x: 0, y: 0 };
   toJSON() {
     return undefined;
   }
@@ -222,8 +223,10 @@ export class AstralHand {
       }
       return;
     }
-    const at = input.magic ? input.palm : input.aim;
-    arena(at);
+    const screen = { ...(input.magic ? input.palm : input.aim) };
+    arena(screen);
+    const view = g.view;
+    const at = { x: screen.x + view.x, y: screen.y + view.y };
     const s = input.magic ? input.gesture : "";
     if (s !== this.lastGesture) {
       this.lastGesture = s;
@@ -252,10 +255,11 @@ export class AstralHand {
           1150,
           input.magic
             ? Math.hypot(input.velocity.x, input.velocity.y)
-            : dist(at, prev.at) / dt,
+            : dist(screen, this.lastScreen) / dt,
         )
       : 0;
-    if (!input.magic && prev && dist(at, prev.at) > 0)
+    this.lastScreen = screen;
+    if (!input.magic && prev && this.speed > 40)
       g.effect("trace", prev.at, 0.15, 0, at.x - prev.at.x, at.y - prev.at.y);
     this.strike(g, prev, this.shape);
     if (g.up[18]) {

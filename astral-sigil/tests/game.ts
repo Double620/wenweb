@@ -1,4 +1,16 @@
 import assert from "node:assert/strict";
+import {
+  entry,
+  blocked,
+  resolve,
+  bounds,
+  home,
+  view,
+  terrain,
+  shallow,
+  shrines,
+  route,
+} from "../src/world";
 import { Game, idle } from "../src/combat";
 import { Recognition, classify, selectHand } from "../src/hand";
 import { wave, think, zones } from "../src/waves";
@@ -172,7 +184,8 @@ for (const name of ["张掌", "握拳", "单指", "双指", "捏合"]) {
   for (let n = 0; n < 30; n++) g.step(dt, i);
   assert(Math.abs(Math.hypot(g.p.vx, g.p.vy) - 193) < 1);
   for (let n = 0; n < 200; n++) g.step(dt, i);
-  assert(g.p.x <= 1194 && g.p.y <= 615);
+  assert(g.p.x > 1194 || g.p.y > 615);
+  assert(!blocked(g.p, 12));
   g.offer(false);
   assert.equal(new Set(g.choices).size, 3);
   const before = g.time;
@@ -260,7 +273,7 @@ function simulate(useSkills: boolean) {
       if (frame % 12 === 0) {
         if (g.cd[0] === 0 && g.charge < 0) i.pressed.add(1);
         const aim = g.core ?? g.boss ?? g.nearest(g.p) ?? g.p;
-        i.aim = { x: aim.x, y: aim.y + 30 };
+        i.aim = { x: aim.x - g.view.x, y: aim.y + 30 - g.view.y };
       }
       if (g.cd[1] === 0) i.held.add(2);
       else i.held.delete(2);
@@ -302,6 +315,100 @@ function simulate(useSkills: boolean) {
   g.choose(1);
   assert.equal(g.status, "play");
 }
+{
+  const wall = terrain.find((o) => o.kind === "wall")!;
+  const from = { x: wall.x, y: wall.y - wall.h - 80 },
+    goal = { x: wall.x, y: wall.y + wall.h + 80 };
+  for (let n = 0; n < 700 && dist(from, goal) > 3; n++) {
+    const a = route(from, goal, 14);
+    from.x += Math.cos(a) * 1.35;
+    from.y += Math.sin(a) * 1.35;
+    resolve(from, 14);
+    assert(!blocked(from, 14));
+  }
+  assert(dist(from, goal) < 4);
+  const g = new Game(),
+    i = idle();
+  g.enemies.clear();
+  g.p.x = wall.x;
+  g.p.y = wall.y - wall.h - 18;
+  i.dy = 1;
+  for (let n = 0; n < 60; n++) g.control(i, dt);
+  assert.equal(g.p.y, wall.y - wall.h - 12);
+  g.shot(g.p, Math.PI / 2, 0, 12, 575);
+  g.shot(goal, -Math.PI / 2, -1, 12, 300);
+  for (let n = 0; n < 35; n++) g.projectiles(dt);
+  assert(!g.shots.items.length && g.p.hp === 100);
+  const e = g.spawn(0, goal.x, goal.y);
+  i.aim = { x: e.x - g.view.x, y: e.y - g.view.y };
+  g.control(i, dt);
+  assert(e.hp < e.max, "the hand reaches across walls");
+}
+{
+  const g = new Game(),
+    i = idle();
+  g.enemies.clear();
+  const pool = terrain.find((b) => b.kind === "water")!;
+  assert(shallow(pool));
+  g.p.x = pool.x;
+  g.p.y = pool.y;
+  i.dx = 1;
+  for (let n = 0; n < 24; n++) g.control(i, dt);
+  assert(g.p.vx < 140 && g.p.vx > 135);
+  i.dx = 0;
+  for (const s of shrines) {
+    for (let f = 0; f <= 1; f += 0.01)
+      assert(
+        !blocked(
+          { x: home.x + (s.x - home.x) * f, y: home.y + (s.y - home.y) * f },
+          12,
+        ),
+      );
+    g.p.x = s.x;
+    g.p.y = s.y;
+    g.p.hp = 42;
+    g.control(i, dt);
+    g.control(i, dt);
+    assert.equal(g.p.hp, 72);
+  }
+  const after = Game.restore(JSON.stringify(g));
+  after.control(i, dt);
+  assert.equal(after.p.hp, 72);
+  assert.equal(after.fountains.length, 4);
+}
+{
+  const g = new Game(),
+    i = idle();
+  g.enemies.clear();
+  g.p.x = -2300;
+  g.p.y = 360;
+  i.dx = -1;
+  i.magic = true;
+  i.points = pose("单指");
+  i.palm = { x: 930, y: 360 };
+  for (let j = 0; j < 120; j++) g.control(i, dt);
+  assert.equal(g.hand.shape!.at.x - g.view.x, i.palm.x);
+  assert(!g.areas.length);
+  const enemy = g.spawn(3, g.p.x - 110, g.p.y);
+  g.grid.fill(g.enemies.items);
+  g.shot(g.p, Math.PI, 0, 20, 575);
+  for (let n = 0; n < 15; n++) g.projectiles(dt);
+  assert(enemy.hp < enemy.max, "projectile hits in negative world coordinates");
+  for (const x of [bounds.left, bounds.right, 640])
+    for (const y of [bounds.top, bounds.bottom, 360]) {
+      const p = { x, y };
+      resolve(p, 12);
+      const v = view(p);
+      for (let n = 0; n < 80; n++) {
+        const e = entry(p);
+        assert(!blocked(e, 34) && dist(p, e) > 320);
+        assert(e.x < v.x || e.x > v.x + 1280 || e.y < v.y || e.y > v.y + 720);
+      }
+    }
+}
+console.log(
+  "Terrain collision, detours, water, hand, camera, springs, projectile grid and edge spawns OK",
+);
 const finish = simulate(true);
 const passive = simulate(false);
 assert(passive.wave < 5);

@@ -1,5 +1,6 @@
 import type { Game, Enemy } from "./combat";
-import { angle, arena, clamp, dist, monsters, rand, tau } from "./catalog";
+import { entry, route, shallow, lineClear } from "./world";
+import { angle, clamp, dist, monsters, rand, tau } from "./catalog";
 export function wave(g: Game, dt: number) {
   g.remaining -= dt;
   if (g.remaining <= 0) {
@@ -36,12 +37,11 @@ export function wave(g: Game, dt: number) {
   if (g.wave >= 3 && (g.nextRaid -= dt) <= 0 && g.enemies.items.length < 76) {
     // Two flanks close in together. The far-side ranged enemy forces a route change.
     g.nextRaid = 22;
-    const row = 155 + rand(395);
-    for (const x of [90, 1190]) {
-      if (Math.abs(x - g.p.x) < 240) continue;
-      g.spawn(1, x, row);
-      g.spawn(g.wave >= 6 ? 3 : 0, x, row + 42);
-      g.spawn(0, x, row - 42);
+    for (const side of [0, 1]) {
+      const { x, y } = entry(g.p, side);
+      g.spawn(1, x, y);
+      g.spawn(g.wave >= 6 ? 3 : 0, x, y + 42);
+      g.spawn(0, x, y - 42);
     }
     g.spawn(2);
     if (g.wave >= 7) g.spawn(4);
@@ -100,10 +100,11 @@ function boss(g: Game, e: Enemy, dt: number) {
     e.timer = 1.3;
     e.wind = e.dash = e.attack = 0;
     g.core = {
-      x: e.x + (e.x > 640 ? -155 : 155),
-      y: e.y + (e.y > 355 ? -85 : 85),
+      x: g.p.x + (e.x > g.p.x ? -162 : 162),
+      y: g.p.y + (e.y > g.p.y ? -104 : 104),
       r: 25,
     };
+    g.confine(g.core, 26);
     g.coreTime = 12;
     g.alert("用手击碎护盾核心");
     g.effect("ring", e, 0.65, 175);
@@ -139,6 +140,15 @@ export function think(g: Game, e: Enemy, dt: number) {
     r = dist(e, p),
     a = angle(e, p),
     k = e.k;
+  // Enemies that fell behind return outside the viewport, preserving HP and wave caps.
+  if (r > 1170) {
+    const at = entry(p);
+    e.x = at.x;
+    e.y = at.y;
+    e.vx = e.vy = e.wind = e.dash = 0;
+    e.timer = 1.2;
+    return;
+  }
   e.flash -= dt;
   e.stun -= dt;
   const drag = Math.exp(-dt * 6);
@@ -146,16 +156,19 @@ export function think(g: Game, e: Enemy, dt: number) {
   e.y += e.vy * dt;
   e.vx *= drag;
   e.vy *= drag;
-  arena(e);
+  g.confine(e, e.r);
   if (e.stun > 0) return;
   e.timer -= dt;
   let speed = m.speed * (1.06 + g.wave * 0.031);
+  if (shallow(e)) speed *= 0.72;
+  if (r > 510) speed *= k === 5 ? 4.8 : 1.55;
   if (e.chill > g.time) speed *= 0.6;
   if (k === 6 && r < e.r + 20) {
     e.hp = 0;
     g.zone("fall", e, 0.85, 82, 14);
     return;
   }
+  const clear = k !== 2 || lineClear(e, p);
   if (k === 5) boss(g, e, dt);
   else if (e.wind > 0) {
     e.wind -= dt;
@@ -180,7 +193,9 @@ export function think(g: Game, e: Enemy, dt: number) {
       }
     }
   } else if (
+    clear &&
     k !== 6 &&
+    r < 640 &&
     (k === 0 || k === 3 || k === 7
       ? r < e.r + (k !== 3 ? 16 : 35) && e.timer <= 0
       : e.timer <= 0 && (k !== 1 || r < 365))
@@ -188,7 +203,7 @@ export function think(g: Game, e: Enemy, dt: number) {
     e.dir = a;
     e.wind = k === 0 || k === 7 ? 0.26 : k === 3 ? 0.68 : k === 1 ? 0.57 : 0.72;
   }
-  if (k === 2) speed *= r > 300 ? 1 : r < 220 ? -0.8 : 0;
+  if (k === 2 && clear) speed *= r > 300 ? 1 : r < 220 ? -0.8 : 0;
   if (k === 5 && r < 170) speed = 0;
   if (k === 0 || k === 3 || k === 7) {
     if (r < e.r + 9) speed = 0;
@@ -200,7 +215,7 @@ export function think(g: Game, e: Enemy, dt: number) {
     speed = k === 5 ? 830 : 612;
     if (r < e.r + 11) g.hurt(m.hit);
   }
-  const dir = e.dash > 0 ? e.dir : a;
+  const dir = e.dash > 0 ? e.dir : speed > 0 ? route(e, p, e.r) : a;
   e.x += Math.cos(dir) * speed * dt;
   e.y += Math.sin(dir) * speed * dt;
   if (!e.dash)
@@ -214,7 +229,7 @@ export function think(g: Game, e: Enemy, dt: number) {
         e.y += (e.y - b.y) * f;
       }
     });
-  arena(e);
+  g.confine(e, e.r);
 }
 export function zones(g: Game, dt: number) {
   for (let i = g.areas.length - 1; i >= 0; i--) {
@@ -238,12 +253,12 @@ export function zones(g: Game, dt: number) {
         );
         e.x += (z.x - e.x) * f;
         e.y += (z.y - e.y) * f;
-        arena(e);
+        g.confine(e, e.r);
       }
     if (kind === "gravity" && z.t < 2.8 && dist(z, g.p) < z.r) {
       g.p.x += (z.x - g.p.x) * dt * 0.9;
       g.p.y += (z.y - g.p.y) * dt * 0.9;
-      arena(g.p, 8);
+      g.confine(g.p, 12);
     }
     if (z.t > 0) continue;
     g.areas.splice(i, 1);
@@ -260,7 +275,7 @@ export function zones(g: Game, dt: number) {
     } else if (kind === "split" && g.enemies.items.length < 95) {
       for (const sign of [-1, 1]) {
         const child = g.spawn(0, z.x + sign * 19, z.y);
-        arena(child);
+        g.confine(child, child.r);
         child.hp = child.max = Math.ceil(child.max * 0.65);
       }
     }

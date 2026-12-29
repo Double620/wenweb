@@ -6,7 +6,7 @@
 }
 @font-face {
   font-family: "Noto Sans SC";
-  src: url(./art/Noto.ttf?v=2.0);
+  src: url(./art/Noto.ttf?v=2.1);
   font-weight: 400;
   font-display: swap;
 }
@@ -435,7 +435,15 @@ footer {
 .lesson footer {
   margin-top: 1em;
 }
-#pause {
+#atlas {
+  width:min(100vw,177.7778vh);
+  height:auto;
+  position:absolute;
+  inset:0;
+  margin:auto;
+  cursor:pointer;
+}
+#showMap,#pause {
   position: absolute;
   top: calc(50% - min(28.125vw, 50vh) + min(1.05vw, 1.85vh));
   right: calc(50% - min(50vw, 88.89vh) + min(2.5vw, 4.44vh));
@@ -443,6 +451,11 @@ footer {
   padding: 0 0.4em;
   letter-spacing: 0.1em;
 }
+#showMap {
+  right: calc(50% - min(50vw,88.89vh) + min(23.4vw,41.6vh));
+  color:var(--gold);
+}
+#showMap:hover { color:var(--paper) }
 .pick {
   padding: 12vh 15vw;
   background: #111115ed;

@@ -12,6 +12,8 @@ import {
   upgrades,
 } from "./catalog";
 import { Game } from "./combat";
+import { landscape } from "./landscape";
+import { region, names, shallow } from "./world";
 import { digits, palmOutline, Shape } from "./gauntlet";
 import { player, creature, icons } from "./sprites";
 import type { Camera } from "./camera";
@@ -224,19 +226,10 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     c.translate(Math.round(rand(7) - 3), Math.round(rand(7) - 3));
   c.fillStyle = dark;
   c.fillRect(-5, -5, 1290, 730);
-  c.drawImage(bg, 0, 0);
-  for (let i = 0; i < 26; i++) {
-    const y = (i * 313 + t * 4 - p.y * 0.015 + 720) % 720;
-    star(
-      c,
-      i % 2
-        ? 15 + ((i * 13) % 40) - p.x * 0.007
-        : 1231 + ((i * 19) % 42) - p.x * 0.007,
-      y,
-      i % 4 ? 0 : 1,
-      smoke,
-    );
-  }
+  const view = g.view;
+  c.translate(-view.x, -view.y);
+  if (g.practice) c.drawImage(bg, 0, 0);
+  else landscape(c, g, view);
   for (const z of g.areas) {
     const q = 1 - z.t / z.max;
     if (z.kind === "trail") {
@@ -292,6 +285,11 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     star(c, d.x, d.y, 2, paper);
   }
   for (const e of g.enemies.items) {
+    if (
+      Math.abs(e.x - view.x - 640) > 700 ||
+      Math.abs(e.y - view.y - 360) > 410
+    )
+      continue;
     if (e.wind > 0) {
       if (e.k === 1 || (e.k === 5 && e.phase === 3 && e.attack % 2 === 0)) {
         const l = e.k === 1 ? 260 : 325;
@@ -458,13 +456,43 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
   }
   c.save();
   c.beginPath();
-  c.rect(0, 61, 1280, 593);
+  c.rect(view.x, view.y + 61, 1280, 593);
   c.clip();
   if (g.hand.ghost) drawHand(c, g.hand.ghost, g, opt.bones, true);
   if (g.hand.shape) drawHand(c, g.hand.shape, g, opt.bones);
   c.restore();
   c.restore();
   if (g.practice) return;
+  c.fillStyle = "#101019ec";
+  c.fillRect(0, 0, 1280, 61);
+  c.fillRect(0, 654, 1280, 66);
+  line(c, 0, 60, 1280, 60, "#73624885");
+  line(c, 0, 654, 1280, 654, "#73624885");
+  text(c, 330, 35, names[region(p.x, p.y)], 16, light);
+  if (shallow(p)) text(c, 420, 35, "浅水减速", 14, "#a3cde7");
+  // Point to off-screen threats even after the player has left the boss arena.
+  const target = g.core ?? g.boss;
+  if (target) {
+    const dx = target.x - view.x - 640,
+      dy = target.y - view.y - 360;
+    const f = Math.max(Math.abs(dx) / 585, Math.abs(dy) / 254);
+    if (f > 1) {
+      const x = 640 + dx / f,
+        y = 360 + dy / f;
+      c.save();
+      c.translate(x, y);
+      c.rotate(Math.atan2(dy, dx));
+      c.fillStyle = g.core ? "#9adeee" : light;
+      c.beginPath();
+      c.moveTo(14, 0);
+      c.lineTo(-4, 8);
+      c.lineTo(-1, 0);
+      c.lineTo(-4, -8);
+      c.fill();
+      c.restore();
+      text(c, x, y + 23, g.core ? "核心" : "首领", 13, paper, "center");
+    }
+  }
   text(c, 35, 26, "生命   " + p.hp + " / " + p.max, 15);
   text(c, 274, 26, "等级 " + pad(g.level), 14, light, "right");
   line(c, 35, 38, 274, 38, "#4b4756", 6);

@@ -1,3 +1,4 @@
+import { atlas } from "./atlas";
 import { Game, idle } from "./combat";
 import {
   defaults,
@@ -60,6 +61,7 @@ type Page =
   | "pause"
   | "settings"
   | "build"
+  | "map"
   | "lesson"
   | "report";
 let page: Page = "home",
@@ -132,7 +134,7 @@ function home() {
       startBtn() +
       btn("lesson", "操作教学") +
       btn("settings", "游戏设置") +
-      '<a href="../#home">返回主页</a></nav></section><small class="version">v 2.0.0</small>',
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 2.1.0</small>',
   );
 }
 function calibration() {
@@ -230,9 +232,31 @@ function run(g: Game) {
   if (g.status === "pick") return pick();
   screen(
     "play",
-    '<button id="pause" data-do="pause" aria-label="暂停游戏">暂停</button>',
+    '<button id="showMap" data-do="map">地图　M</button><button id="pause" data-do="pause" aria-label="暂停游戏">暂停</button>',
   );
   save();
+}
+function toggleMap() {
+  if (page === "map") {
+    $("atlas").remove();
+    page = "play";
+    ui.querySelectorAll("button").forEach((b) => (b.hidden = false));
+    return;
+  }
+  if (page !== "play" || game.status !== "play") return;
+  keys.clear();
+  input.pressed.clear();
+  save();
+  page = "map";
+  ui.querySelectorAll("button").forEach((b) => (b.hidden = true));
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  canvas.id = "atlas";
+  canvas.dataset.do = "map";
+  canvas.setAttribute("aria-label", "观星台全图，点击或按 M 返回战斗");
+  ui.appendChild(canvas);
+  atlas(canvas, game);
 }
 function pause() {
   if (game.status !== "play") return;
@@ -370,7 +394,7 @@ function tutorial() {
           ),
         )
         .join("") +
-      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 控制人物，靠近星屑拾取经验。人物自动攻击近敌，每 1.2 秒发射一枚星弹。</p><p>点击左页试法，或按 1 开盾、按住 2 聚怪。手势施法后放松手指再做下一次动作。两项技能各强化三次后可选择进化。</p><footer>' +
+      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，人物自动射击。战斗中按 M 查看全图。断墙能挡住弹幕，魔法之手可以隔墙攻击。</p><p>点击左页试法，或按 1 开盾、按住 2 聚怪。手势施法后放松手指再做下一次动作。两项技能各强化三次后可选择进化。</p><footer>' +
       btn("camera", "开启摄像头", "action") +
       '<small id="note"></small></footer></section></div></section>',
   );
@@ -470,6 +494,7 @@ function action(id: string) {
   proceed(id);
 }
 function proceed(id: string) {
+  if (id === "map") toggleMap();
   if (id === "home") home();
   if (id === "start") calibration();
   if (id === "lesson") tutorial();
@@ -555,6 +580,15 @@ document.onfullscreenchange = () => {
 };
 window.onkeydown = (e) => {
   if (loader.open) return;
+  if (
+    !e.repeat &&
+    ((e.code === "KeyM" && (page === "play" || page === "map")) ||
+      (e.key === "Escape" && page === "map"))
+  ) {
+    e.preventDefault();
+    toggleMap();
+    return;
+  }
   if (e.key === "Escape" && !e.repeat) {
     if (page === "play") pause();
     else if (page === "pause") run(game);
@@ -604,6 +638,7 @@ window.onkeyup = (e) => {
 };
 window.onpointermove = (e) => {
   if (!["play", "lesson"].includes(page)) return;
+  if ((e.target as Element)?.closest?.("button")) return;
   const r = (page === "lesson" ? $("demo") : field).getBoundingClientRect();
   if (
     e.clientX < r.left ||
