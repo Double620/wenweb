@@ -6,7 +6,7 @@
 }
 @font-face {
   font-family: "Noto Sans SC";
-  src: url(./art/Noto.ttf?v=2.1);
+  src: url(./art/Noto.ttf?v=2.2);
   font-weight: 400;
   font-display: swap;
 }
@@ -486,25 +486,28 @@ footer {
   transform: translateX(1em);
 }
 .report {
-  padding: 5vh 9vw;
+  padding: 3.5vh 9vw;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .report header {
-  margin-bottom: 3vh;
+  margin-bottom: 2vh;
 }
 .record {
+  overflow-y: auto;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8vw;
   align-items: start;
 }
 .big {
-  font-size: clamp(56px, 6.5vw, 126px);
+  font-size: clamp(48px, min(6.5vw, 10vh), 126px);
   line-height: 1.25;
   letter-spacing: 0.035em;
   font-variant-numeric: tabular-nums;
 }
 .report h3 {
-  margin: 1em 0 0.4em;
+  margin: 0.62em 0 0.35em;
 }
 .report .row {
   padding: 0.34em 0;
@@ -534,7 +537,7 @@ footer {
   text-align: right;
 }
 .report footer {
-  margin-top: 3vh;
+  margin-top: 1.5vh;
   border-top: var(--hair);
   padding-top: 2vh;
 }

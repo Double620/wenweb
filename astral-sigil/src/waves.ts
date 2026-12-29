@@ -1,6 +1,36 @@
 import type { Game, Enemy } from "./combat";
 import { entry, route, shallow, lineClear } from "./world";
 import { angle, clamp, dist, monsters, rand, tau } from "./catalog";
+// Lock each attack to the position shown by its warning. Turning beats the prediction.
+function ambush(g: Game) {
+  g.raid = 1 + ((g.raid + Math.floor(rand(g.raid ? 2 : 3))) % 3);
+  const late = g.wave >= 6;
+  if (g.raid === 1) {
+    g.alert("幽影夹击 · 侧移避开冲锋");
+    for (const side of [0, 1]) {
+      const at = entry(g.p, side);
+      g.spawn(1, at.x, at.y);
+      g.spawn(late ? 3 : 0, at.x, at.y + 42);
+      g.spawn(late ? 1 : 0, at.x, at.y - 42);
+    }
+  } else if (g.raid === 2) {
+    g.alert("星陨 · 离开红圈");
+    for (const t of [0, 1, ...(late ? [1.85] : [])]) {
+      const p = { x: g.p.x + g.p.vx * t, y: g.p.y + g.p.vy * t };
+      g.zone("fall", p, 1.25 + t * 0.12, 76, 16);
+    }
+    g.spawn(1);
+    g.spawn(late ? 4 : 3);
+  } else {
+    g.alert("箭雨 · 张掌拦截");
+    for (const side of [2, 3]) {
+      const at = entry(g.p, side);
+      g.spawn(2, at.x, at.y);
+      g.spawn(0, at.x + 44, at.y);
+    }
+    if (late) g.spawn(4);
+  }
+}
 export function wave(g: Game, dt: number) {
   g.remaining -= dt;
   if (g.remaining <= 0) {
@@ -18,7 +48,7 @@ export function wave(g: Game, dt: number) {
     let missed = 0;
     for (const d of g.drops.items) missed += d.xp;
     g.xp += Math.floor(missed * 0.4);
-    g.nextRaid = 21;
+    g.nextRaid = 17;
     g.drops.clear();
     g.enemies.clear();
     g.areas = [];
@@ -34,22 +64,16 @@ export function wave(g: Game, dt: number) {
     if (g.cleared % 2 === 0) g.offer(true);
   }
   if (g.wave === 10) return;
-  if (g.wave >= 3 && (g.nextRaid -= dt) <= 0 && g.enemies.items.length < 76) {
-    // Two flanks close in together. The far-side ranged enemy forces a route change.
+  if (g.wave >= 2 && (g.nextRaid -= dt) <= 0 && g.enemies.items.length < 76) {
     g.nextRaid = 22;
-    for (const side of [0, 1]) {
-      const { x, y } = entry(g.p, side);
-      g.spawn(1, x, y);
-      g.spawn(g.wave >= 6 ? 3 : 0, x, y + 42);
-      g.spawn(0, x, y - 42);
-    }
-    g.spawn(2);
-    if (g.wave >= 7) g.spawn(4);
-    g.alert("两翼来袭");
+    ambush(g);
   }
   g.spawnIn -= dt;
   if (g.spawnIn <= 0 && g.enemies.items.length < 92) {
-    g.spawnIn = 1.42 - g.wave * 0.083;
+    // Let the player collect drops between the two surges.
+    const lull = g.remaining < 27 && g.remaining > 20;
+    g.spawnIn =
+      (1.28 - g.wave * 0.065) * (lull ? 1.45 : g.remaining < 14 ? 0.76 : 1);
     for (let j = 0; j < (g.wave >= 6 ? 3 : 2); j++) {
       const n = rand(1);
       if (g.wave >= 4 && n < 0.09) {
@@ -61,11 +85,11 @@ export function wave(g: Game, dt: number) {
         continue;
       }
       g.spawn(
-        n < 0.46 || g.wave === 1
+        n < 0.43 || (g.wave === 1 && (g.remaining > 38 || n < 0.76))
           ? 0
-          : n < 0.68 || g.wave === 2
+          : n < 0.68 || g.wave === 1 || (g.wave === 2 && n < 0.88)
             ? 1
-            : n < 0.87 || g.wave === 3
+            : n < 0.87 || g.wave <= 3
               ? 2
               : 3,
       );
@@ -111,16 +135,23 @@ function boss(g: Game, e: Enemy, dt: number) {
   }
   if (e.timer <= 0 && e.wind <= 0 && e.dash <= 0) {
     e.wind = 0.8;
-    e.dir = angle(e, g.p);
+    const ahead = { x: g.p.x + g.p.vx * 0.78, y: g.p.y + g.p.vy * 0.78 };
+    e.dir = angle(e, phase === 3 ? ahead : g.p);
     e.attack++;
     if (phase === 1 || phase === 2)
-      g.zone("fall", g.p, 1.28, phase === 1 ? 76 : 96, 21);
+      g.zone(
+        "fall",
+        e.attack % 2 ? g.p : ahead,
+        1.28,
+        phase === 1 ? 76 : 96,
+        21,
+      );
     if (phase === 3 && e.attack % 3 === 1) g.zone("gravity", g.p, 3.6, 202, 23);
   }
   if (e.wind > 0) {
     e.wind -= dt;
     if (e.wind <= 0) {
-      e.timer = phase === 1 ? 1.9 : phase === 2 ? 1.5 : 1.15;
+      e.timer = phase === 1 ? 1.65 : phase === 2 ? 1.32 : 1.05;
       if (phase === 1) volley(g, e, 5, e.dir, 0.28, 146, 1);
       if (phase === 2) {
         if (e.attack % 2) for (let i = 0; i < 3; i++) g.spawn(i === 2 ? 1 : 0);
@@ -159,7 +190,7 @@ export function think(g: Game, e: Enemy, dt: number) {
   g.confine(e, e.r);
   if (e.stun > 0) return;
   e.timer -= dt;
-  let speed = m.speed * (1.06 + g.wave * 0.031);
+  let speed = m.speed * (1.16 + g.wave * 0.04);
   if (shallow(e)) speed *= 0.72;
   if (r > 510) speed *= k === 5 ? 4.8 : 1.55;
   if (e.chill > g.time) speed *= 0.6;
@@ -179,11 +210,11 @@ export function think(g: Game, e: Enemy, dt: number) {
         e.timer = k !== 3 ? 0.8 : 1.5;
       }
       if (k === 1) {
-        e.dash = 0.42;
+        e.dash = 0.48;
         e.timer = 2.5;
       }
       if (k === 2) {
-        volley(g, e, 3, e.dir, 0.22, 174);
+        volley(g, e, 3, e.dir, 0.22, 187 + g.wave * 3);
         e.timer = 2.55 + rand(0.65);
       }
       if (k === 4) {
@@ -200,7 +231,8 @@ export function think(g: Game, e: Enemy, dt: number) {
       ? r < e.r + (k !== 3 ? 16 : 35) && e.timer <= 0
       : e.timer <= 0 && (k !== 1 || r < 365))
   ) {
-    e.dir = a;
+    const lead = k === 1 ? 0.48 : k === 2 ? 0.72 : 0;
+    e.dir = lead ? angle(e, { x: p.x + lead * p.vx, y: p.y + lead * p.vy }) : a;
     e.wind = k === 0 || k === 7 ? 0.26 : k === 3 ? 0.68 : k === 1 ? 0.57 : 0.72;
   }
   if (k === 2 && clear) speed *= r > 300 ? 1 : r < 220 ? -0.8 : 0;
@@ -218,7 +250,7 @@ export function think(g: Game, e: Enemy, dt: number) {
   const dir = e.dash > 0 ? e.dir : speed > 0 ? route(e, p, e.r) : a;
   e.x += Math.cos(dir) * speed * dt;
   e.y += Math.sin(dir) * speed * dt;
-  if (!e.dash)
+  if (e.dash <= 0)
     g.grid.near(e, (b) => {
       if (e === b) return;
       const d = dist(b, e),

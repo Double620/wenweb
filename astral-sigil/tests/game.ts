@@ -243,12 +243,114 @@ for (let k = 0; k < 6; k++) {
 console.log(
   "Gestures, motion, collision, choices, save/restore, relics, death and enemy attacks OK",
 );
+{
+  const g = new Game(),
+    i = idle();
+  i.magic = true;
+  g.enemies.clear();
+  g.level = 2;
+  g.offer();
+  assert.equal(g.choices[0], 9);
+  assert([14, 19].includes(g.choices[1]));
+  g.choose(0);
+  const right = g.spawn(3, 820, 360),
+    left = g.spawn(3, 460, 360);
+  g.grid.fill(g.enemies.items);
+  g.control(i, dt);
+  assert.equal(g.shots.items.length, 2);
+  assert(g.shots.items.every((s) => s.dmg === 24));
+  assert.equal(g.auto, 0.9);
+  for (let n = 0; n < 22; n++) g.projectiles(dt);
+  assert(right.hp < right.max && left.hp < left.max);
+  g.enemies.clear();
+  const solo = g.spawn(3, 640, 96);
+  g.grid.fill(g.enemies.items);
+  g.auto = 0;
+  g.control(i, dt);
+  assert.notEqual(g.shots.items[0].x, g.shots.items[1].x);
+  for (let n = 0; n < 32; n++) g.projectiles(dt);
+  assert(solo.max - solo.hp >= 48, "both shots converge on a distant target");
+  g.level = 5;
+  g.offer();
+  g.choose(g.choices.indexOf(9));
+  assert.deepEqual(g.choices, [30, 31]);
+  const saved = JSON.parse(JSON.stringify(g));
+  saved.up = saved.up.slice(0, 28);
+  saved.status = "play";
+  saved.choices = [];
+  delete saved.starHits;
+  delete saved.starRounds;
+  const restored = Game.restore(JSON.stringify(saved));
+  assert.deepEqual(restored.choices, [30, 31]);
+  restored.choose(0);
+  assert.equal(restored.volleySize, 3);
+  assert.equal(restored.starDamage, 24);
+  restored.up[28] = 1;
+  for (let n = 1; n <= 3; n++) {
+    restored.shots.clear();
+    restored.auto = 0;
+    restored.control(i, dt);
+    assert.equal(restored.shots.items.length, 3);
+    assert(
+      restored.shots.items.every(
+        (s) => s.dmg === (n === 3 ? 60 : 30) && s.left === (n === 3 ? 3 : 1),
+      ),
+    );
+  }
+  g.choose(1);
+  g.p.hp = 45;
+  g.starHits = 15;
+  g.up[29] = 1;
+  const adjacent = g.spawn(3, solo.x + 60, solo.y);
+  g.grid.fill(g.enemies.items);
+  g.shot(solo, 0, 0, 24, 100);
+  g.projectiles(dt);
+  assert.equal(g.p.hp, 47);
+  assert.equal(g.starHits, 0, "splash damage must not grant extra healing");
+  assert(adjacent.hp < adjacent.max);
+  for (let n = 0; n < 50; n++) {
+    g.offer();
+    assert(
+      !g.choices.some((id) => (id >= 24 && id <= 27) || id >= 30 || id === 9),
+    );
+    assert.equal(new Set(g.choices).size, 3);
+  }
+}
+{
+  const g = new Game();
+  g.wave = 6;
+  g.spawnIn = 10;
+  for (let n = 0; n < 15; n++) {
+    g.enemies.clear();
+    const last = g.raid;
+    g.nextRaid = 0;
+    wave(g, dt);
+    assert(g.raid !== last && g.raid >= 1 && g.raid <= 3);
+    if (g.raid === 2)
+      assert(g.areas.some((z) => z.kind === "fall" && z.t >= 1));
+  }
+  g.enemies.clear();
+  const dash = g.spawn(1, 840, 360);
+  g.p.vy = 180;
+  dash.timer = 0;
+  think(g, dash, dt);
+  const aim = dash.dir;
+  g.p.vy = -180;
+  think(g, dash, dt);
+  assert(
+    Math.sin(aim) > 0 && dash.dir === aim,
+    "dash keeps its telegraphed heading",
+  );
+}
+console.log(
+  "Volley targeting, evolutions, 2.1 saves, splash, healing and raids OK",
+);
 function simulate(useSkills: boolean) {
+  seed = 301;
   const g = new Game(),
     i = idle(),
     phases = new Set<number>(),
     waves = new Set<number>();
-  seed = 301;
   for (let frame = 0; frame < 50000; frame++) {
     if (g.status === "won" || g.status === "lost") break;
     if (g.status === "pick") {

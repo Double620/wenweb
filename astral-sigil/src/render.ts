@@ -10,6 +10,7 @@ import {
   rand,
   dist,
   upgrades,
+  drainHits,
 } from "./catalog";
 import { Game } from "./combat";
 import { landscape } from "./landscape";
@@ -267,12 +268,13 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
         ring(c, z, z.r, smoke);
         dial(c, z, z.r, t * 1.8, 1, 64, smoke);
       }
-      c.fillStyle = "#c5a46d26";
+      const danger = z.kind !== "meteor";
+      c.fillStyle = danger ? "#ec594830" : "#c5a46d26";
       c.beginPath();
       c.arc(z.x, z.y, r, 0, tau);
       c.fill();
-      ring(c, z, r, light, 2);
-      ring(c, z, r * (1 - q), paper, 2);
+      ring(c, z, r, danger ? "#ff7567" : light, 2);
+      ring(c, z, r * (1 - q), danger ? "#ffb099" : paper, 2);
       dial(c, z, r, t);
       star(c, z.x, z.y, 9);
     }
@@ -292,7 +294,7 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
       continue;
     if (e.wind > 0) {
       if (e.k === 1 || (e.k === 5 && e.phase === 3 && e.attack % 2 === 0)) {
-        const l = e.k === 1 ? 260 : 325;
+        const l = e.k === 1 ? 294 : 325;
         c.save();
         c.translate(e.x, e.y);
         c.rotate(e.dir);
@@ -388,14 +390,14 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
       c.fillRect(-3, -3, 6, 6);
       star(c, 0, 0, 2);
     } else {
-      const l = s.k ? 39 : 14;
+      const l = s.charged ? 52 : s.k ? 39 : 22;
       c.fillStyle = "#c5a46d75";
       c.fillRect(-l - 15, -1, l, 2);
-      c.fillStyle = gold;
-      c.fillRect(-l, -2, l, 4);
+      c.fillStyle = s.charged ? "#96edff" : gold;
+      c.fillRect(-l, s.charged ? -4 : -2, l, s.charged ? 8 : 4);
       c.fillStyle = light;
       c.fillRect(-l * 0.6, -1, l * 0.6 + 6, 2);
-      star(c, 0, 0, s.k ? 4 : 2, paper);
+      star(c, 0, 0, s.charged ? 7 : s.k ? 4 : 3, paper);
     }
     c.restore();
   }
@@ -501,6 +503,24 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
   line(c, 35, 48, 35 + 239 * clamp(g.xp / g.need), 48, paper, 2);
   text(c, 635, 34, "第 " + pad(g.wave) + " 波   /   10", 17, light, "right");
   text(c, 658, 35, clock(Math.ceil(g.remaining)), 23);
+  const cannon = g.up[30] > 0,
+    drain = g.up[31] > 0;
+  text(
+    c,
+    816,
+    32,
+    (cannon ? "贯星炮" : drain ? "汲星" : "星弹") + " × " + g.volleySize,
+    16,
+    cannon ? "#96edff" : light,
+    "center",
+  );
+  const progress = cannon
+    ? ((g.starRounds % 3) + 1) / 3
+    : drain
+      ? g.starHits / drainHits
+      : clamp(1 - g.auto / g.starInterval);
+  line(c, 775, 42, 857, 42, "#4b4756", 3);
+  line(c, 775, 42, 775 + 82 * progress, 42, cannon ? "#96edff" : gold, 3);
   text(c, 1163, 35, "击杀   " + g.kills, 17, paper, "right");
   if (g.streak >= 4 && t - g.lastKill < 2)
     text(c, 1163, 57, g.streak + " 连杀", 13, gold, "right");

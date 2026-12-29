@@ -134,7 +134,7 @@ function home() {
       startBtn() +
       btn("lesson", "操作教学") +
       btn("settings", "游戏设置") +
-      '<a href="../#home">返回主页</a></nav></section><small class="version">v 2.1.0</small>',
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 2.2.0</small>',
   );
 }
 function calibration() {
@@ -281,13 +281,33 @@ function pause() {
 }
 function pick() {
   const g = game;
+  const evolution =
+    !g.reward && g.choices.length === 2 && [24, 26, 30].includes(g.choices[0]);
+  const describe = (id: number) => {
+    if (g.reward) return relics[id].desc;
+    if (id === 9)
+      return (
+        "每轮 " +
+        g.volleySize +
+        " → " +
+        (g.volleySize + 1) +
+        " 发，分射近敌或集火单体。升满可进化"
+      );
+    if (id === 28)
+      return "单发基础伤害 " + g.starDamage + " → " + (g.starDamage + 6);
+    if (id === 29)
+      return "首次命中对周围其他敌人造成 " + (g.up[id] + 1) * 50 + "% 溅射伤害";
+    return upgrades[id][1];
+  };
   screen(
     "pick",
     '<section class="sheet pick"><header><h2>' +
       (g.reward
         ? "选择遗物"
-        : g.choices[0] >= 24
-          ? "选择技能进化"
+        : evolution
+          ? g.choices[0] === 30
+            ? "选择星弹进化"
+            : "选择技能进化"
           : "选择强化") +
       "</h2><em>等级 " +
       pad(g.level) +
@@ -306,18 +326,22 @@ function pick() {
             "</b><span>" +
             (g.reward ? a.name : u[0]) +
             "</span><p>" +
-            (g.reward ? a.desc : u[1]) +
+            describe(id) +
             "</p><small>" +
             (g.reward
               ? "独有"
-              : id >= 24
+              : evolution
                 ? "二选一"
                 : g.up[id] + " → " + (g.up[id] + 1) + " / " + u[2]) +
             "</small></button>"
           );
         })
         .join("") +
-      "<footer><small>战斗已暂停　 /　 按对应数字键或点击选择</small></footer></section>",
+      "<footer><small>星弹每轮 " +
+      g.volleySize +
+      " 发　 /　 间隔 " +
+      g.starInterval.toFixed(2) +
+      " 秒　 /　 按数字键或点击选择</small></footer></section>",
   );
   save();
 }
@@ -394,7 +418,7 @@ function tutorial() {
           ),
         )
         .join("") +
-      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，人物自动射击。战斗中按 M 查看全图。断墙能挡住弹幕，魔法之手可以隔墙攻击。</p><p>点击左页试法，或按 1 开盾、按住 2 聚怪。手势施法后放松手指再做下一次动作。两项技能各强化三次后可选择进化。</p><footer>' +
+      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，按 M 查看全图。首次升级可选「并星」双发，三发后可进化。断墙能挡弹幕，手可隔墙攻击。</p><p>点击左页试法，或按 1 开盾、按住 2 聚怪。手势施法后放松手指再做下一次动作。两项技能各强化三次后可选择进化。</p><footer>' +
       btn("camera", "开启摄像头", "action") +
       '<small id="note"></small></footer></section></div></section>',
   );
@@ -411,6 +435,12 @@ function report(final: boolean) {
     best.kills = Math.max(best.kills || 0, g.kills);
     put("best", best);
   }
+  const result =
+    final && !won
+      ? g.boss
+        ? "观星者剩余 " + Math.ceil((g.boss.hp * 100) / g.boss.max) + "% 生命"
+        : "第 " + pad(g.wave) + " 波还剩 " + Math.ceil(g.remaining) + " 秒"
+      : "已通过 " + pad(g.cleared) + " 波";
   const title = final ? (won ? "观星台守住了" : "星火熄灭") : "当前构筑";
   screen(
     final ? "report" : "build",
@@ -418,9 +448,9 @@ function report(final: boolean) {
       title +
       "</h2><em>等级 " +
       pad(g.level) +
-      "　 /　 已通过 " +
-      pad(g.cleared) +
-      ' 波</em></header><div class="record"><div><small>存活时间</small><div class="big">' +
+      "　 /　 " +
+      result +
+      '</em></header><div class="record"><div><small>存活时间</small><div class="big">' +
       clock(g.time) +
       '</div><div class="stats">' +
       ["击杀", "总伤害", "最高连杀"]
@@ -451,7 +481,13 @@ function report(final: boolean) {
             "</b></div>",
         )
         .join("") +
-      '</div><div><h3>强化记录</h3><div class="build">' +
+      "</div><div><h3>星弹　" +
+      g.volleySize +
+      " 发 × " +
+      Math.round(g.starDamage * (1 + 0.15 * g.up[0])) +
+      " 点　 /　 " +
+      g.starInterval.toFixed(2) +
+      ' 秒</h3><div class="build">' +
       (g.up
         .map((v, i) => (v ? upgrades[i][0] + " × " + v : ""))
         .filter(Boolean)
@@ -475,7 +511,7 @@ function report(final: boolean) {
       (best.kills || 0) +
       " 次击杀</p></div></div><footer>" +
       (final
-        ? btn("restart", "重新开始", "action") + btn("home", "返回主菜单")
+        ? btn("restart", "再来一局", "action") + btn("home", "返回主菜单")
         : btn("pause", "返回暂停菜单", "action") + btn("resume", "继续游戏")) +
       "</footer></section>",
   );

@@ -164,7 +164,7 @@ export class AstralHand {
     const path = swept(prev, shape);
     const speed = prev ? clamp((this.speed - 140) / 1000) : 0;
     const power =
-      (1 + speed * (1.45 + 0.58 * g.up[20])) * (g.relic("sweep") ? 1.2 : 1);
+      (1 + speed * (1.0 + 0.4 * g.up[20])) * (g.relic("sweep") ? 1.2 : 1);
     const heading = prev ? angle(prev.at, shape.at) : 0;
     if (g.core && path.some((s) => contact(s, g.core!)) && !ghost)
       g.breakCore();
@@ -184,7 +184,7 @@ export class AstralHand {
       if (!type) continue;
       if (ghost) e.nextGhost = g.time + 0.24;
       else e.nextTouch = g.time + 0.24;
-      const hit = type === 2 ? 19 * (1 + 0.4 * g.up[22]) : 13;
+      const hit = type === 2 ? 11 * (1 + 0.4 * g.up[22]) : 7;
       g.hit(
         e,
         hit * power * (ghost ? 0.4 : 1),

@@ -2,6 +2,7 @@ import {
   skills,
   monsters,
   upgrades,
+  drainHits,
   relics,
   Point,
   angle,
@@ -49,7 +50,7 @@ type Shot = Body & {
   k: number;
   dmg: number;
   left: number;
-  split: boolean;
+  charged: boolean;
   seen: number[];
   track: number;
 };
@@ -177,6 +178,8 @@ export class Game {
   cd = [0, 0];
   delays = [0, 0];
   auto = 0;
+  starRounds = 0;
+  starHits = 0;
   charge = -1;
   source = "";
   lastSkill = 0;
@@ -191,6 +194,7 @@ export class Game {
   remaining = 54;
   nextChoice = 0;
   nextRaid = 21;
+  raid = 0;
   blocks = 0;
   reflects = 0;
   guard = 0;
@@ -260,7 +264,6 @@ export class Game {
     delete d.hand;
     if (!d.handCombat) {
       // Preserve old runs, mapping retired skills into equivalent upgrade slots.
-      d.up = upgrades.map((u, i) => Math.min(d.up[i] || 0, u[2]));
       d.cd = [0, 0];
       d.guard = 0;
       d.damage = [
@@ -284,6 +287,7 @@ export class Game {
       d.lastSkill = 0;
       d.delays = [0, 0];
     }
+    d.up = upgrades.map((u, i) => Math.min(d.up[i] || 0, u[2]));
     Object.assign(g, d);
     if (g.status === "play") g.evolution();
     g.confine(g.p, 12);
@@ -296,6 +300,15 @@ export class Game {
   }
   version = 1;
   handCombat = true;
+  get volleySize() {
+    return 1 + this.up[9];
+  }
+  get starDamage() {
+    return 24 + 6 * this.up[28];
+  }
+  get starInterval() {
+    return 0.9 / (1 + 0.18 * this.up[1]);
+  }
   get need() {
     return Math.round(26 + 16 * this.level + 0.45 * this.level * this.level);
   }
@@ -322,13 +335,18 @@ export class Game {
     this.source = "";
     this.hand.reset();
   }
-  // Older saves may already have one or both ranks at the cap.
+  // Older saves may already have multiple ranks at the cap.
   private evolution() {
     for (const [rank, first] of [
       [14, 24],
       [19, 26],
+      [9, 30],
     ]) {
-      if (this.up[rank] >= 3 && !this.up[first] && !this.up[first + 1]) {
+      if (
+        this.up[rank] >= upgrades[rank][2] &&
+        !this.up[first] &&
+        !this.up[first + 1]
+      ) {
         this.choices = [first, first + 1];
         this.reward = false;
         this.status = "pick";
@@ -370,18 +388,32 @@ export class Game {
           .map((_, i) => i)
           .filter(
             (i) =>
-              i < 24 &&
+              (i < 24 || i === 28 || i === 29) &&
               this.up[i] < upgrades[i][2] &&
               (i !== 4 || this.p.hp < this.p.max),
           );
     if (!bag.length) return;
     this.choices = [];
-    // Guarantee access to a spell rank while either branch remains unfinished.
-    const ranks = [14, 19].filter((id) => bag.includes(id));
-    if (!reward && ranks.length) {
-      const id = ranks[Math.floor(rand(ranks.length))];
-      this.choices.push(id);
-      bag.splice(bag.indexOf(id), 1);
+    if (!reward) {
+      const weapons = [1, 9, 10, 28, 29],
+        spells = [14, 19];
+      // Keep a weapon and a spell available without displacing all utility picks.
+      const reserve = (ids: number[]) => {
+        const pool = ids.filter((id) => bag.includes(id));
+        if (!pool.length) return;
+        const id = pool[Math.floor(rand(pool.length))];
+        this.choices.push(id);
+        bag.splice(bag.indexOf(id), 1);
+      };
+      reserve(
+        (this.level === 2 || this.level === 5) && bag.includes(9)
+          ? [9]
+          : weapons,
+      );
+      reserve(spells);
+      reserve(
+        bag.filter((id) => !weapons.includes(id) && !spells.includes(id)),
+      );
     }
     while (bag.length && this.choices.length < 3)
       this.choices.push(bag.splice(Math.floor(rand(bag.length)), 1)[0]);
@@ -396,7 +428,7 @@ export class Game {
     this.confine(pt, m.r);
     x = pt.x;
     y = pt.y;
-    const hp = Math.round(m.hp * (k === 5 ? 1 : 1 + (this.wave - 1) * 0.085));
+    const hp = Math.round(m.hp * (k === 5 ? 1 : 1 + (this.wave - 1) * 0.115));
     return this.enemies.add({
       x,
       y,
@@ -477,7 +509,7 @@ export class Game {
     dmg: number,
     speed: number,
     left = 1,
-    split = false,
+    charged = false,
     track = 0,
   ) {
     return this.shots.add({
@@ -488,7 +520,7 @@ export class Game {
       k,
       dmg,
       left,
-      split,
+      charged,
       track,
       life: k < 0 ? 6 : 1.8,
       seen: [],
@@ -683,17 +715,33 @@ export class Game {
         ? this.nearest(p, 1020, undefined, false, true)
         : undefined;
     if (this.auto <= 0 && e && !this.practice) {
-      const count = 1 + this.up[9];
-      for (let j = 0; j < count; j++)
+      const charged = !!this.up[30] && ++this.starRounds % 3 === 0;
+      const locked: number[] = [];
+      for (let j = 0; j < this.volleySize; j++) {
+        const target =
+          j === 0 ? e : (this.nearest(p, 1020, locked, false, true) ?? e);
+        locked.push(target.id);
+        const a = angle(p, target),
+          offset = (j - (this.volleySize - 1) / 2) * 10;
+        const muzzle = {
+          x: p.x - Math.sin(a) * offset,
+          y: p.y + Math.cos(a) * offset,
+        };
+        const from =
+          offset && !blocked(muzzle, 3) && lineClear(muzzle, target)
+            ? muzzle
+            : p;
         this.shot(
-          p,
-          angle(p, e) + 0.095 * (j - (count - 1) / 2),
+          from,
+          angle(from, target),
           0,
-          16,
-          575,
-          1 + this.up[10],
+          this.starDamage * (charged ? 2 : 1),
+          700,
+          1 + this.up[10] + (charged ? 2 : 0),
+          charged,
         );
-      this.auto = 1.2 / (1 + 0.12 * this.up[1]);
+      }
+      this.auto = this.starInterval;
       p.cast = 0.24;
       if (!input.dx) p.face = Math.sign(e.x - p.x) || 1;
     }
@@ -749,11 +797,41 @@ export class Game {
         continue;
       }
       this.grid.near(s, (e) => {
-        if (s.left <= 0 || s.seen.includes(e.id) || dist(s, e) > e.r + 5)
+        if (
+          e.hp <= 0 ||
+          s.left <= 0 ||
+          s.seen.includes(e.id) ||
+          dist(s, e) > e.r + 5
+        )
           return;
         s.seen.push(e.id);
         const a = Math.atan2(s.vy, s.vx);
+        if (
+          s.k === 0 &&
+          this.up[31] &&
+          !(e.k === 5 && this.core) &&
+          ++this.starHits >= drainHits
+        ) {
+          this.starHits = 0;
+          if (this.p.hp > 0 && this.p.hp < this.p.max) {
+            this.p.hp = Math.min(this.p.max, this.p.hp + 2);
+            this.effect("ring", this.p, 0.3, 32);
+          }
+        }
         this.hit(e, s.dmg, s.k, 65, a);
+        if (s.k === 0 && this.up[29] && s.seen.length === 1) {
+          const radius = 88;
+          this.effect("ring", s, 0.2, radius);
+          for (const other of this.enemies.items) {
+            if (
+              other !== e &&
+              other.hp > 0 &&
+              dist(s, other) < radius + other.r &&
+              lineClear(s, other)
+            )
+              this.hit(other, s.dmg * 0.5 * this.up[29], 0);
+          }
+        }
         if (!--s.left) s.life = 0;
       });
     }
