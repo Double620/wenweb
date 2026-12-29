@@ -8,8 +8,11 @@ import {
   skills,
   relics,
   rand,
+  dist,
+  upgrades,
 } from "./catalog";
 import { Game } from "./combat";
+import { digits, palmOutline, Shape } from "./gauntlet";
 import { player, creature, icons } from "./sprites";
 import type { Camera } from "./camera";
 import type { Landmark } from "./hand";
@@ -135,6 +138,72 @@ export function bones(
   }
   c.restore();
 }
+// Composite overlapping finger strokes once so the player remains visible underneath.
+const layer = document.createElement("canvas");
+layer.width = layer.height = 640;
+const ink = layer.getContext("2d")!;
+function drawHand(c: C, s: Shape, g: Game, bonesOn: boolean, ghost = false) {
+  const { at, pts, unit } = s;
+  const col = ghost
+    ? "#bba8f7"
+    : g.charge >= 0
+      ? "#edb6ff"
+      : g.guardActive
+        ? "#95e4ff"
+        : "#f3d395";
+  ink.clearRect(0, 0, 640, 640);
+  ink.save();
+  ink.translate(320 - at.x, 320 - at.y);
+  const palm = new Path2D(),
+    fingers = new Path2D();
+  for (const i of palmOutline) palm.lineTo(pts[i].x, pts[i].y);
+  palm.closePath();
+  for (const d of digits) {
+    fingers.moveTo(pts[d[0]].x, pts[d[0]].y);
+    for (const i of d.slice(1)) fingers.lineTo(pts[i].x, pts[i].y);
+  }
+  ink.lineJoin = ink.lineCap = "round";
+  const shade = ink.createLinearGradient(
+    at.x,
+    at.y - 108 * unit,
+    at.x,
+    at.y + 50 * unit,
+  );
+  shade.addColorStop(0, "#665486");
+  shade.addColorStop(1, "#1e1b35");
+  for (const edge of [true, false]) {
+    ink.strokeStyle = ink.fillStyle = edge ? col : shade;
+    ink.lineWidth = (edge ? 17 : 13) * unit;
+    ink.fill(palm);
+    ink.stroke(palm);
+    ink.stroke(fingers);
+  }
+  if (bonesOn) {
+    ink.lineWidth = 1;
+    ink.strokeStyle = col;
+    ink.globalAlpha = 0.58;
+    ink.stroke(fingers);
+    for (const i of [0, 2, 5, 9, 13, 17])
+      line(ink, at.x, at.y, pts[i].x, pts[i].y, col);
+    pts.forEach((p, i) => {
+      if (i % 4) ring(ink, p, 2.8 * unit, col, 1.2);
+    });
+  }
+  ink.globalAlpha = 1;
+  for (const d of digits) {
+    const p = pts[d[3]];
+    ring(ink, p, 7.6 * unit, col, 1.5);
+    star(ink, p.x, p.y, 4, col);
+  }
+  ring(ink, at, 16 * unit, col, 1.5);
+  dial(ink, at, 22 * unit, g.time, 1, 12, col);
+  star(ink, at.x, at.y, 7, col);
+  ink.restore();
+  c.save();
+  c.globalAlpha = ghost ? 0.29 : dist(at, g.p) < 100 * unit ? 0.46 : 0.83;
+  c.drawImage(layer, Math.round(at.x - 320), Math.round(at.y - 320));
+  c.restore();
+}
 const bg = document.createElement("canvas");
 bg.width = 1280;
 bg.height = 720;
@@ -170,7 +239,10 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
   }
   for (const z of g.areas) {
     const q = 1 - z.t / z.max;
-    if (z.kind === "well") {
+    if (z.kind === "trail") {
+      ring(c, z, z.r * (1 - q * 0.5), "#a0a0ec77");
+      star(c, z.x, z.y, 4 * (1 - q));
+    } else if (z.kind === "well") {
       c.save();
       c.globalAlpha = 0.66;
       c.fillStyle = dark;
@@ -263,13 +335,45 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
         2,
       );
     }
-    if (e.id === g.hand.grab) ring(c, e, e.r + 6, light, 2);
+    if (e.chill > t) ring(c, e, e.r + 2, "#88c7ed");
   }
-  if (g.charge >= 0) {
-    ring(c, p, 52, smoke);
-    ring(c, p, 57, light, 2, g.charge);
-    dial(c, p, 67, t, g.charge, 48, light);
-    dial(c, p, 46, -t, g.charge);
+  if (g.core && g.boss) {
+    const core = g.core;
+    line(c, core.x, core.y, g.boss.x, g.boss.y, "#98dfff96", 2);
+    ring(c, g.boss, 55, "#95e4ff", 3);
+    ring(c, core, core.r, "#a9e9ff", 3);
+    dial(c, core, 35, t * 2, 1, 16, "#95e4ff");
+    star(c, core.x, core.y, 12, "#ddeeff");
+    text(c, core.x, core.y + 55, "触碰核心", 15, paper, "center");
+  }
+  if (g.guardActive) {
+    const a = g.guardPoint,
+      r = g.guardRadius;
+    c.fillStyle = "#69bdff1e";
+    c.beginPath();
+    c.arc(a.x, a.y, r, 0, tau);
+    c.fill();
+    ring(c, a, r, "#9cdaf7", 2);
+    ring(c, a, r - 5, "#deffff", 3, g.guard / g.guardDuration);
+    dial(c, a, r + 6, t * 0.7, 1, 42, "#8ccee9");
+  }
+  if (g.charge >= 0 && g.hand.shape) {
+    const a = g.hand.shape.at;
+    ring(c, a, g.pullRadius, "#d8b3ecaa", 1.4);
+    ring(c, a, 68, "#efc3ff", 3, g.charge);
+    dial(c, a, 79, -t * 1.8, g.charge, 42, "#e5c3ff");
+    for (let j = 0; j < 42; j++) {
+      const f = (j / 42 + t * 0.95) % 1,
+        theta = f * 3 + t * 2 + (tau * (j % 3)) / 3;
+      const r = g.pullRadius * (1 - f);
+      star(
+        c,
+        a.x + Math.cos(theta) * r,
+        a.y + Math.sin(theta) * r,
+        1 + (j % 3),
+        "#d8b0ff",
+      );
+    }
   }
   ring(c, p, 24, "#c5a46d85");
   player(c, g);
@@ -314,6 +418,8 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
           "center",
         );
       }
+    } else if (f.kind === "trace") {
+      line(c, f.x, f.y, f.x + f.vx, f.y + f.vy, "#f4db9866", 3);
     } else if (f.kind === "dust") {
       c.fillStyle = f.r > 3 ? gold : smoke;
       c.fillRect(Math.round(f.x), Math.round(f.y), f.r, f.r);
@@ -350,61 +456,14 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     }
     c.globalAlpha = 1;
   }
-  if (opt.hand && rec.points.length) {
-    const points = rec.points;
-    const center = { x: 0, y: 0 };
-    for (const i of [0, 5, 9, 17]) {
-      center.x += points[i].x / 4;
-      center.y += points[i].y / 4;
-    }
-    if (opt.bones)
-      bones(c, points, rec.pos, 400 * rec.aspect, 400, center, 0.45);
-    if (g.guardActive) {
-      ring(c, rec.pos, 90, light, 2, g.guard / 1.6);
-      dial(c, rec.pos, 94, t, 1, 36);
-    }
-    if (rec.stable === "单指" || rec.stable === "双指") {
-      const marked = g.nearest(rec.pos, 155);
-      if (marked) {
-        ring(c, marked, marked.r + 7, light, 1.3);
-        dial(c, marked, marked.r + 12, t, 1, 8);
-      }
-    }
-    if (g.source === "hand" && g.charge >= 0.75)
-      dial(c, rec.pos, 126, t, 1, 32);
-    ring(c, rec.pos, 14);
-    star(c, rec.pos.x, rec.pos.y, 3);
-  }
-  if (g.ward > 0) {
-    ring(c, p, 36, light, 2, g.ward / 1.6);
-    dial(c, p, 39, -t, 1, 18);
-  }
+  c.save();
+  c.beginPath();
+  c.rect(0, 61, 1280, 593);
+  c.clip();
+  if (g.hand.ghost) drawHand(c, g.hand.ghost, g, opt.bones, true);
+  if (g.hand.shape) drawHand(c, g.hand.shape, g, opt.bones);
   c.restore();
-  if (camera.ready && opt.hand) {
-    const progress = g.sigils.length;
-    text(
-      c,
-      919,
-      680,
-      g.ward > 0
-        ? "护体 " + g.ward.toFixed(1) + " 秒"
-        : "星印 " + progress + " / 3",
-      14,
-      light,
-    );
-    text(
-      c,
-      919,
-      704,
-      g.guardActive
-        ? "反弹中"
-        : progress
-          ? Math.max(0, g.sigilUntil - t).toFixed(1) + " 秒"
-          : "六秒集齐",
-      13,
-      smoke,
-    );
-  }
+  c.restore();
   if (g.practice) return;
   text(c, 35, 26, "生命   " + p.hp + " / " + p.max, 15);
   text(c, 274, 26, "等级 " + pad(g.level), 14, light, "right");
@@ -431,41 +490,60 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
       "center",
     );
   }
-  if (g.switchBuff > 0 && g.up[22])
-    text(c, 302, 39, "轮转  +" + g.up[22] * 20 + "%", 14, light);
   if (g.banner > 0) {
     c.globalAlpha = clamp(g.banner * 2);
     text(c, 640, 148, g.message, 25, light, "center");
     c.globalAlpha = 1;
   }
-  for (let i = 0; i < 5; i++) {
-    const x = 442 + i * 99,
-      left = g.cd[i];
+  for (let i = 0; i < 2; i++) {
+    const x = 404 + i * 268,
+      left = g.cd[i],
+      defense = i === 0;
+    const active = defense ? g.guardActive : g.charge >= 0;
+    const hue = defense ? "#9dddf1" : "#ddb6ff";
+    const branch = defense ? 24 : 26;
+    const rank = g.up[defense ? 14 : 19];
+    const name = g.up[branch]
+      ? upgrades[branch][0]
+      : g.up[branch + 1]
+        ? upgrades[branch + 1][0]
+        : skills[i][0];
     c.save();
-    c.translate(x, 673);
-    c.scale(2, 2);
-    c.globalAlpha = left > 0 ? 0.28 : 1;
-    icons[i](c, 0, 0);
+    c.translate(x, 685);
+    c.scale(2.4, 2.4);
+    c.globalAlpha = left && !active ? 0.45 : 1;
+    icons[defense ? 2 : 4](c, 0, 0);
     c.restore();
-    if (left > 0.05) text(c, x, 681, left.toFixed(1), 16, paper, "center");
-    line(c, x - 31, 691, x + 31, 691, "#4b4756");
-    line(
-      c,
-      x - 31,
-      691,
-      x - 31 + 62 * (1 - left / (g.delays[i] || 1)),
-      691,
-      gold,
-      1.5,
-    );
+    text(c, x + 25, 680, name + "  " + rank + "/3", 16, active ? hue : paper);
     text(
       c,
-      x,
+      x + 225,
+      680,
+      active
+        ? defense
+          ? g.guard.toFixed(1) + " 秒"
+          : Math.round(g.charge * 100) + "%"
+        : left
+          ? left.toFixed(1) + " 秒"
+          : "就绪",
+      14,
+      left && !active ? smoke : hue,
+      "right",
+    );
+    line(c, x + 25, 690, x + 225, 690, "#4b4756", 2);
+    const frac = active
+      ? defense
+        ? g.guard / g.guardDuration
+        : g.charge
+      : 1 - left / (g.delays[i] || 1);
+    line(c, x + 25, 690, x + 25 + 200 * frac, 690, hue, 2);
+    text(
+      c,
+      x + 25,
       710,
-      i + 1 + "  " + skills[i][0],
+      defense ? "张掌  /  1  ·  拦截敌弹" : "握拳  /  按住 2  ·  松开引爆",
       13,
-      left ? smoke : paper,
-      "center",
+      smoke,
     );
   }
   text(c, 36, 677, "遗物   " + pad(g.artifacts.length), 14, gold);
@@ -482,13 +560,11 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     c,
     1246,
     684,
-    camera.ready
+    camera.ready && opt.hand && g.hand.guided
       ? rec.tracking
         ? rec.stable || "正在识别"
         : "等待右手"
-      : camera.active
-        ? "手势加载中"
-        : "键盘模式",
+      : "鼠标或方向键控手",
     16,
     light,
     "right",
@@ -497,17 +573,15 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     c,
     1246,
     706,
-    camera.ready
+    camera.ready && opt.hand && g.hand.guided
       ? rec.tracking
         ? camera.stats
         : "追踪暂停"
-      : camera.active
-        ? camera.note
-        : "WASD 移动   /   ESC 暂停",
+      : "WASD 移动   /   ESC 暂停",
     13,
     smoke,
     "right",
   );
-  if (camera.ready && opt.bones)
+  if (camera.ready && opt.hand && opt.bones)
     bones(c, rec.points, { x: 1062, y: 683 }, 105, 76);
 }

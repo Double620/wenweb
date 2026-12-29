@@ -1,6 +1,6 @@
 import type { Game, Enemy } from "./combat";
 import { angle, arena, clamp, dist, monsters, rand, tau } from "./catalog";
-export function wave(g: Game, dt: number, magic: boolean) {
+export function wave(g: Game, dt: number) {
   g.remaining -= dt;
   if (g.remaining <= 0) {
     if (g.wave === 10) {
@@ -23,13 +23,14 @@ export function wave(g: Game, dt: number, magic: boolean) {
     g.areas = [];
     g.shots.clear();
     g.cancel();
+    g.guard = 0;
     g.p.hp = Math.min(g.p.max, g.p.hp + 7);
     g.alert(g.wave === 10 ? "观星者 · 降临" : "第 " + g.wave + " 波");
     if (g.wave === 10) {
       g.spawn(5);
       g.p.hp = Math.max(g.p.hp, Math.ceil(g.p.max * 0.65));
     } else if (g.wave % 2 === 0) g.spawn(4);
-    if (g.cleared % 2 === 0) g.offer(true, magic);
+    if (g.cleared % 2 === 0) g.offer(true);
   }
   if (g.wave === 10) return;
   if (g.wave >= 3 && (g.nextRaid -= dt) <= 0 && g.enemies.items.length < 76) {
@@ -51,6 +52,14 @@ export function wave(g: Game, dt: number, magic: boolean) {
     g.spawnIn = 1.42 - g.wave * 0.083;
     for (let j = 0; j < (g.wave >= 6 ? 3 : 2); j++) {
       const n = rand(1);
+      if (g.wave >= 4 && n < 0.09) {
+        g.spawn(6);
+        continue;
+      }
+      if (g.wave >= 5 && n < 0.16) {
+        g.spawn(7);
+        continue;
+      }
       g.spawn(
         n < 0.46 || g.wave === 1
           ? 0
@@ -90,7 +99,13 @@ function boss(g: Game, e: Enemy, dt: number) {
     e.phase = phase;
     e.timer = 1.3;
     e.wind = e.dash = e.attack = 0;
-    g.alert("观星者 · 第 " + phase + " 阶段");
+    g.core = {
+      x: e.x + (e.x > 640 ? -155 : 155),
+      y: e.y + (e.y > 355 ? -85 : 85),
+      r: 25,
+    };
+    g.coreTime = 12;
+    g.alert("用手击碎护盾核心");
     g.effect("ring", e, 0.65, 175);
   }
   if (e.timer <= 0 && e.wind <= 0 && e.dash <= 0) {
@@ -126,36 +141,6 @@ export function think(g: Game, e: Enemy, dt: number) {
     k = e.k;
   e.flash -= dt;
   e.stun -= dt;
-  if (g.hand.grab === e.id) return;
-  if (e.thrown > 0) {
-    e.thrown -= dt;
-    e.x += e.vx * dt;
-    e.y += e.vy * dt;
-    arena(e);
-    const factor = g.relic("throw", 1);
-    for (const b of g.enemies.items)
-      if (
-        b !== e &&
-        b.hp > 0 &&
-        !e.seen.includes(b.id) &&
-        dist(b, e) < b.r + e.r * factor
-      ) {
-        e.seen.push(b.id);
-        g.hit(
-          b,
-          65 * (1 + g.up[20] * 0.5),
-          6,
-          480 * factor,
-          Math.atan2(e.vy, e.vx),
-        );
-        g.hit(e, 30, 6);
-      }
-    if (e.thrown <= 0) {
-      e.vx = e.vy = 0;
-      e.stun = 0.55;
-    }
-    return;
-  }
   const drag = Math.exp(-dt * 6);
   e.x += e.vx * dt;
   e.y += e.vy * dt;
@@ -165,14 +150,20 @@ export function think(g: Game, e: Enemy, dt: number) {
   if (e.stun > 0) return;
   e.timer -= dt;
   let speed = m.speed * (1.06 + g.wave * 0.031);
+  if (e.chill > g.time) speed *= 0.6;
+  if (k === 6 && r < e.r + 20) {
+    e.hp = 0;
+    g.zone("fall", e, 0.85, 82, 14);
+    return;
+  }
   if (k === 5) boss(g, e, dt);
   else if (e.wind > 0) {
     e.wind -= dt;
     if (e.wind <= 0) {
-      if (k === 0 || k === 3) {
-        if (r < e.r + (k === 0 ? 25 : 48)) g.hurt(m.hit);
-        g.effect("ring", e, 0.22, k === 0 ? 35 : 68);
-        e.timer = k === 0 ? 0.8 : 1.5;
+      if (k === 0 || k === 3 || k === 7) {
+        if (r < e.r + (k !== 3 ? 25 : 48)) g.hurt(m.hit);
+        g.effect("ring", e, 0.22, k !== 3 ? 35 : 68);
+        e.timer = k !== 3 ? 0.8 : 1.5;
       }
       if (k === 1) {
         e.dash = 0.42;
@@ -189,16 +180,17 @@ export function think(g: Game, e: Enemy, dt: number) {
       }
     }
   } else if (
-    k === 0 || k === 3
-      ? r < e.r + (k === 0 ? 16 : 35) && e.timer <= 0
-      : e.timer <= 0 && (k !== 1 || r < 365)
+    k !== 6 &&
+    (k === 0 || k === 3 || k === 7
+      ? r < e.r + (k !== 3 ? 16 : 35) && e.timer <= 0
+      : e.timer <= 0 && (k !== 1 || r < 365))
   ) {
     e.dir = a;
-    e.wind = k === 0 ? 0.26 : k === 3 ? 0.68 : k === 1 ? 0.57 : 0.72;
+    e.wind = k === 0 || k === 7 ? 0.26 : k === 3 ? 0.68 : k === 1 ? 0.57 : 0.72;
   }
   if (k === 2) speed *= r > 300 ? 1 : r < 220 ? -0.8 : 0;
   if (k === 5 && r < 170) speed = 0;
-  if (k === 0 || k === 3) {
+  if (k === 0 || k === 3 || k === 7) {
     if (r < e.r + 9) speed = 0;
     if (r < e.r + 9 && e.timer > 0) e.timer = Math.min(e.timer, 0.26);
   }
@@ -230,10 +222,17 @@ export function zones(g: Game, dt: number) {
       kind = z.kind;
     if (g.freeze > 0 && ["fall", "gravity", "spiral"].includes(kind)) continue;
     z.t -= dt;
+    if (kind === "trail")
+      for (const e of g.enemies.items) {
+        if (e.hp > 0 && e.trailHit <= g.time && dist(e, z) < z.r + e.r) {
+          e.trailHit = g.time + 0.25;
+          g.hit(e, z.dmg, 5);
+        }
+      }
     if (kind === "well")
       for (const e of g.enemies.items) {
         const r = dist(e, z);
-        if (r > z.r || e.id === g.hand.grab) continue;
+        if (r > z.r || e.k === 5) continue;
         const f = clamp(
           (dt * (e.k === 5 ? 18 : e.k >= 3 ? 106 : 235)) / Math.max(1, r),
         );
@@ -250,8 +249,6 @@ export function zones(g: Game, dt: number) {
     g.areas.splice(i, 1);
     if (kind === "well" || kind === "echo" || kind === "meteor") {
       g.pulse(z, z.r, z.dmg, z.k);
-      if (kind === "well" && g.relic("collapse"))
-        g.zone("echo", z, 0.42, z.r, z.dmg * g.relic("collapse"), 5);
     } else if (kind === "fall" || kind === "gravity") {
       const radius = kind === "gravity" ? 86 : z.r;
       if (dist(z, g.p) < radius + 7) g.hurt(z.dmg);
@@ -260,6 +257,12 @@ export function zones(g: Game, dt: number) {
     } else if (kind === "spiral") {
       for (let j = 0; j < 6; j++)
         g.shot(z, z.r + (j * tau) / 6, -1, z.dmg, 165);
-    } else if (kind === "twin") g.spell(z.k, z, z.dmg);
+    } else if (kind === "split" && g.enemies.items.length < 95) {
+      for (const sign of [-1, 1]) {
+        const child = g.spawn(0, z.x + sign * 19, z.y);
+        arena(child);
+        child.hp = child.max = Math.ceil(child.max * 0.65);
+      }
+    }
   }
 }

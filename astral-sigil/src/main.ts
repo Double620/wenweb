@@ -51,7 +51,7 @@ const opt = { ...defaults, ...obj("settings") },
     () => opt.reversed,
   );
 const loader = new LoadingScreen(cam);
-const poses = ["张掌", "握拳", "单指", "双指", "捏合"];
+const poses = ["张掌", "握拳"];
 type Page =
   | "home"
   | "cal"
@@ -69,6 +69,7 @@ let page: Page = "home",
   keys = new Set<string>(),
   savedAt = 0;
 let cal = 0,
+  manualHand = false,
   hold = 0,
   lesson = 1,
   trial = 0,
@@ -79,6 +80,7 @@ function save() {
     storageOK = put("save", game);
 }
 function resetInput() {
+  manualHand = false;
   keys.clear();
   input = idle();
   game.cancel();
@@ -88,7 +90,7 @@ function screen(name: Page, html: string) {
     (page === "play" && name === "pick") ||
     (page === "pick" && name === "play");
   const movement = keepMovement ? new Set(keys) : new Set<string>();
-  const held = keepMovement && input.held.has(1);
+
   const aim = input.aim;
   page = name;
   scene.hidden =
@@ -99,7 +101,7 @@ function screen(name: Page, html: string) {
   resetInput();
   keys = movement;
   input.aim = aim;
-  if (held) input.held.add(1);
+
   const menu = ui.querySelectorAll<HTMLElement>(".menu>*");
   menu.forEach((b, i) => {
     b.onpointerenter = b.onfocus = () => select(i);
@@ -130,7 +132,7 @@ function home() {
       startBtn() +
       btn("lesson", "操作教学") +
       btn("settings", "游戏设置") +
-      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.3.0</small>',
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 2.0.0</small>',
   );
 }
 function calibration() {
@@ -145,8 +147,8 @@ function calibration() {
       '</div></figure><div><em id="steps"></em><h3 id="ask"></h3><p id="tip"></p><div class="track"><i id="progress"></i></div><div class="row">识别手势<b id="pose">—</b></div><div class="row">确认进度<b id="stable">—</b></div><div class="row">识别帧率与耗时<b id="stats">—</b></div><div class="row">手掌位置<b id="coords">—</b></div><footer>' +
       btn("enter", "校准完成，进入战斗", "action") +
       btn("direct", "跳过校准，使用手势", "action") +
-      btn("skip", "跳过校准，使用键盘") +
-      "</footer><small>画面仅在本机处理。WASD 移动，数字键 1–5 施法，Esc 暂停。</small></div></div></section>",
+      btn("skip", "使用鼠标和键盘") +
+      "</footer><small>WASD 控制人物，右手或鼠标独立移动。按 1 开盾，按住 2 聚怪，松开引爆。</small></div></div></section>",
   );
   ui.querySelector<HTMLButtonElement>("[data-do=enter]")!.hidden = true;
 }
@@ -163,7 +165,7 @@ function monitor(dt: number) {
     : cam.note;
   if (page !== "cal") return;
   ui.querySelector<HTMLButtonElement>("[data-do=direct]")!.hidden =
-    !cam.ready || cal === 5;
+    !cam.ready || cal === poses.length;
   const mirror = ui.querySelector<HTMLButtonElement>("[data-do=mirror]")!;
   mirror.hidden = !cam.authorized;
   mirror.textContent = opt.reversed ? "恢复镜像" : "切换镜像";
@@ -191,26 +193,25 @@ function monitor(dt: number) {
     c.fillStyle = "#aaa6af";
     c.fillText("开启摄像头后，右手掌心朝向镜头", 360, 312);
   }
-  if (cal < 5 && rec.stable === poses[cal] && rec.candidate === rec.stable) {
+  if (
+    cal < poses.length &&
+    rec.stable === poses[cal] &&
+    rec.candidate === rec.stable
+  ) {
     if (rec.tracking) hold += dt;
   } else hold = 0;
   if (hold >= 0.4) {
     cal++;
     hold = 0;
   }
-  $("steps").textContent = "校准进度   " + cal + " / 5";
-  $("ask").textContent =
-    cal === 5
-      ? "校准完成"
-      : "请" +
-        ["张开五指", "握拳", "伸出食指", "比出 V 字", "捏合拇指与食指"][cal];
-  $("tip").textContent =
-    cal === 5
-      ? "战斗中仍可随时使用键盘施法。"
-      : cal === 4
-        ? "其余三指保持伸展，指尖轻触。"
-        : "右手完整入镜，稳定停留片刻。六秒内用三种不同手势施法，可召唤星陨并抵挡一次伤害。";
-  $("progress").style.width = (cal + hold / 0.4) * 20 + "%";
+  $("steps").textContent = "校准进度   " + cal + " / 2";
+  $("ask").textContent = ["请张开五指", "请握拳", "校准完成"][cal];
+  $("tip").textContent = [
+    "保持张掌片刻，屏障会跟随掌心移动，拦截敌弹并推开普通敌人。",
+    "握拳聚拢敌人，松开引爆。张掌松拳不会同时开盾，放松手指后可再次张掌。",
+    "请先放松右手。挥动整只手扫过敌人，指尖伤害更高。人物会自动向近敌发射星弹。",
+  ][cal];
+  $("progress").style.width = (cal + hold / 0.4) * 50 + "%";
   $("pose").textContent = !rec.tracking ? "—" : rec.stable || "正在确认";
   $("stats").textContent = cam.ready ? cam.stats : "—";
   $("stable").textContent = rec.tracking
@@ -220,7 +221,7 @@ function monitor(dt: number) {
     ? Math.round(rec.pos.x) + " , " + Math.round(rec.pos.y)
     : "—";
   ui.querySelector<HTMLButtonElement>("[data-do=enter]")!.hidden =
-    cal !== 5 || !cam.ready;
+    cal !== poses.length || !cam.ready;
 }
 function run(g: Game) {
   game = g;
@@ -259,7 +260,11 @@ function pick() {
   screen(
     "pick",
     '<section class="sheet pick"><header><h2>' +
-      (g.reward ? "选择遗物" : "选择强化") +
+      (g.reward
+        ? "选择遗物"
+        : g.choices[0] >= 24
+          ? "选择技能进化"
+          : "选择强化") +
       "</h2><em>等级 " +
       pad(g.level) +
       "　 /　 第 " +
@@ -281,12 +286,14 @@ function pick() {
             "</p><small>" +
             (g.reward
               ? "独有"
-              : g.up[id] + " → " + (g.up[id] + 1) + " / " + u[2]) +
+              : id >= 24
+                ? "二选一"
+                : g.up[id] + " → " + (g.up[id] + 1) + " / " + u[2]) +
             "</small></button>"
           );
         })
         .join("") +
-      "<footer><small>战斗已暂停　 /　 按数字键 1、2、3 或点击选择</small></footer></section>",
+      "<footer><small>战斗已暂停　 /　 按对应数字键或点击选择</small></footer></section>",
   );
   save();
 }
@@ -295,7 +302,7 @@ function settings() {
     ["shake", "屏幕震动"],
     ["damage", "伤害数字"],
     ["bones", "手部骨骼"],
-    ["hand", "魔法之手"],
+    ["hand", "用摄像头控制手部"],
     ["reversed", "摄像头已镜像"],
   ];
   screen(
@@ -344,7 +351,7 @@ function tutorial() {
     "lesson",
     '<section class="sheet">' +
       header("术士手稿", "home", "返回主菜单") +
-      '<div class="lesson"><div class="lessonList">' +
+      '<div class="lesson"><div class="lessonList"><h3>魔法之手</h3><p>用右手、鼠标或方向键扫过敌人。掌心和五指都能攻击，指尖伤害更高。挥得越快，击退越远。</p>' +
       skills
         .map((s, i) =>
           btn(
@@ -352,7 +359,7 @@ function tutorial() {
             "<em>" +
               pad(i + 1) +
               "</em>" +
-              sketch(i + 1) +
+              sketch(i + 3) +
               "<span>" +
               s[0] +
               "　·　" +
@@ -363,7 +370,7 @@ function tutorial() {
           ),
         )
         .join("") +
-      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，拾取碎片升级。点击左页或按 1–5 试法，按住 4 蓄力。Esc 暂停。</p><p>魔法之手 · 单指换势后续射 2.3 秒。捏住普通敌人，挥动松手可投掷。6 秒内用三种不同手势施法或投掷，掌心落星，1.6 秒内抵挡一次伤害。</p><footer>' +
+      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 控制人物，靠近星屑拾取经验。人物自动攻击近敌，每 1.2 秒发射一枚星弹。</p><p>点击左页试法，或按 1 开盾、按住 2 聚怪。手势施法后放松手指再做下一次动作。两项技能各强化三次后可选择进化。</p><footer>' +
       btn("camera", "开启摄像头", "action") +
       '<small id="note"></small></footer></section></div></section>',
   );
@@ -403,14 +410,11 @@ function report(final: boolean) {
         )
         .join("") +
       "</div>" +
-      (g.combos || g.reflects
-        ? "<p>三印共鸣　" +
-          g.combos +
-          " 次　 /　 反弹　" +
-          g.reflects +
-          " 枚</p>"
-        : "") +
-      "<h3>技能伤害</h3>" +
+      "<p>拦截　" +
+      g.blocks +
+      " 枚　 /　 反射　" +
+      g.reflects +
+      " 枚</p><h3>伤害来源</h3>" +
       attacks
         .map(
           (s, i) =>
@@ -492,11 +496,15 @@ function proceed(id: string) {
   }
   if (
     id === "skip" ||
-    (id === "enter" && cam.ready && cal === 5) ||
+    (id === "enter" && cam.ready && cal === poses.length) ||
     id === "restart" ||
     (id === "direct" && cam.ready)
   ) {
     if (id === "skip") cam.stop();
+    if (id === "direct" || id === "enter") {
+      opt.hand = true;
+      put("settings", opt);
+    }
     run(new Game());
   }
   if (id === "pause") pause();
@@ -530,7 +538,9 @@ function proceed(id: string) {
     lesson = +id[3];
     game.cd[lesson - 1] = 0;
     input.aim = { x: 800, y: 355 };
-    trial = lesson === 4 ? 1.55 : 0.5;
+    trial = lesson === 2 ? 1.25 : 0.4;
+    game.hand.reset();
+    game.charge = -1;
     input.held.add(lesson);
     input.pressed.add(lesson);
   }
@@ -574,8 +584,10 @@ window.onkeydown = (e) => {
     pause();
     return;
   }
+  if (e.code.startsWith("Arrow")) e.preventDefault();
+  if (e.code.startsWith("Arrow") || k === 1 || k === 2) manualHand = true;
   keys.add(e.code);
-  if (k >= 1 && k <= 5) {
+  if (k >= 1 && k <= 2) {
     input.held.add(k);
     input.pressed.add(k);
     if (page === "lesson") {
@@ -593,7 +605,15 @@ window.onkeyup = (e) => {
 window.onpointermove = (e) => {
   if (!["play", "lesson"].includes(page)) return;
   const r = (page === "lesson" ? $("demo") : field).getBoundingClientRect();
+  if (
+    e.clientX < r.left ||
+    e.clientX > r.right ||
+    e.clientY < r.top ||
+    e.clientY > r.bottom
+  )
+    return;
   input.aim.x = ((e.clientX - r.left) * 1280) / r.width;
+  manualHand = true;
   input.aim.y = ((e.clientY - r.top) * 720) / r.height;
   arena(input.aim);
 };
@@ -634,10 +654,19 @@ function frame(now: number) {
     input.dx = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
     input.dy = Number(keys.has("KeyS")) - Number(keys.has("KeyW"));
     input.gesture = cam.rec.stable;
+    input.points = cam.rec.points;
+    input.aspect = cam.rec.aspect;
+    const ax = +keys.has("ArrowRight") - +keys.has("ArrowLeft"),
+      ay = +keys.has("ArrowDown") - +keys.has("ArrowUp");
+    const move = (dt * 620) / (Math.hypot(ax, ay) || 1);
+    input.aim.x += ax * move;
+    input.aim.y += ay * move;
+    arena(input.aim);
     input.trackingGap = !cam.rec.tracking && !!cam.rec.points.length;
     input.palm = cam.rec.pos;
     input.velocity = cam.rec.vel;
-    input.magic = cam.ready && opt.hand;
+    if (cam.rec.points.length) manualHand = false;
+    input.magic = cam.ready && opt.hand && !manualHand;
     if (page === "lesson") {
       if (trial > 0 && (trial -= dt) <= 0) input.held.clear();
       ui.querySelectorAll(".lessonList button").forEach((el, i) =>

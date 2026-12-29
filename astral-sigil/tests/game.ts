@@ -70,38 +70,100 @@ for (const name of ["张掌", "握拳", "单指", "双指", "捏合"]) {
   r.feed(bad, 660, 100);
   assert(!r.tracking);
 }
-const input = idle();
-input.magic = true;
-function hand(g: Game, s: string, t: number) {
-  input.gesture = s;
-  for (let i = 0; i < t; i++) g.hand.update(g, input, dt);
+{
+  const g = new Game(true),
+    i = idle();
+  i.magic = true;
+  i.palm = { x: 330, y: 360 };
+  const poseFor = (s: string, n: number) => {
+    i.gesture = s;
+    i.points = pose(s);
+    for (let j = 0; j < n; j++) {
+      g.time += dt;
+      g.cd = g.cd.map((x) => Math.max(0, x - dt));
+      g.control(i, dt);
+    }
+  };
+  poseFor("单指", 1);
+  const tip = g.hand.shape!.pts[8];
+  const near = g.spawn(3, tip.x, tip.y),
+    middle = g.spawn(3, 330, 360),
+    far = g.spawn(0, 640, 360);
+  poseFor("单指", 1);
+  assert(g.damage[2] > 0 && g.damage[1] > 0 && far.hp === far.max);
+  const total = g.total;
+  poseFor("双指", 4);
+  assert.equal(g.total, total);
+  assert(near.hp < near.max && middle.hp < middle.max);
+  const sweep = g.spawn(3, 500, 360);
+  i.palm.x = 700;
+  i.velocity.x = 920;
+  poseFor("双指", 1);
+  assert(sweep.vx > 0 && sweep.hp < sweep.max);
+  assert.equal(g.p.x, 640);
+  assert.deepEqual(g.cd, [0, 0]);
+  i.velocity.x = 0;
+  poseFor("握拳", 30);
+  assert(g.charge > 0.3);
+  poseFor("张掌", 45);
+  assert(g.cd[1] > 0 && g.cd[0] === 0 && !g.guardActive);
+  poseFor("单指", 12);
+  poseFor("张掌", 15);
+  assert(g.guardActive);
+  i.palm.x = 760;
+  poseFor("张掌", 1);
+  assert.equal(g.guardPoint.x, 760);
+  g.shot(i.palm, 0, -1, 14, 120);
+  g.projectiles(dt);
+  assert(g.blocks === 1 && g.shots.items.length === 0);
+  g.up[24] = 1;
+  const reflected = g.shot(i.palm, 0, -1, 14, 120);
+  g.projectiles(dt);
+  assert(g.reflects === 1 && reflected.k === 3);
+  poseFor("张掌", 550);
+  assert(!g.guardActive && g.cd[0] === 0);
+  poseFor("握拳", 10);
+  i.trackingGap = true;
+  const q = g.charge;
+  poseFor("", 4);
+  assert.equal(g.charge, q);
+  assert(!g.hand.shape);
+  i.trackingGap = false;
+  i.points = [];
+  g.control(i, dt);
+  assert(g.charge < 0 && g.cd[1] === 0);
 }
 {
-  const g = new Game(true);
-  hand(g, "握拳", 35);
-  hand(g, "张掌", 50);
-  assert.equal(g.cd[2], 0);
-  assert(g.cd[3] > 0);
-  hand(g, "", 1);
-  hand(g, "张掌", 5);
-  assert(g.cd[2] > 0);
-  const e = g.spawn(0, 640, 350);
-  hand(g, "捏合", 50);
-  assert.equal(g.hand.grab, e.id);
-  assert.equal(g.cd[4], 0);
-  input.palm.x = 670;
-  input.velocity.x = 900;
-  hand(g, "捏合", 6);
-  assert(e.x > 660);
-  hand(g, "张掌", 1);
-  assert(e.thrown > 0);
-  const victim = g.spawn(1, 702, 350);
-  think(g, e, dt);
-  assert(victim.hp <= 0);
-  const b = g.spawn(5, 670, 350);
-  hand(g, "捏合", 30);
-  assert(!g.hand.grab && g.cd[4] > 0);
-  assert(!b.thrown);
+  const g = new Game(true),
+    i = idle();
+  i.aim = { x: 280, y: 350 };
+  const e = g.spawn(3, 425, 350);
+  i.held.add(2);
+  for (let j = 0; j < 10; j++) {
+    g.time += dt;
+    g.control(i, dt);
+  }
+  assert(e.x < 425 && e.hp < e.max);
+  i.held.clear();
+  g.control(i, dt);
+  assert(g.cd[1] > 5 && g.damage[4] > 0);
+  g.up[14] = 2;
+  g.choices = [14];
+  g.status = "pick";
+  g.choose(0);
+  assert.deepEqual(g.choices, [24, 25]);
+  const saved = Game.restore(JSON.stringify(g));
+  saved.choose(1);
+  assert(saved.up[25] === 1 && saved.up[24] === 0 && saved.status === "play");
+  saved.up[19] = 2;
+  saved.choices = [19];
+  saved.status = "pick";
+  saved.choose(0);
+  assert.deepEqual(saved.choices, [26, 27]);
+  saved.choose(0);
+  saved.cd[1] = 0;
+  saved.cast(2, i.aim, 1);
+  assert(saved.areas.some((z) => z.kind === "well"));
 }
 {
   const g = new Game();
@@ -111,7 +173,7 @@ function hand(g: Game, s: string, t: number) {
   assert(Math.abs(Math.hypot(g.p.vx, g.p.vy) - 193) < 1);
   for (let n = 0; n < 200; n++) g.step(dt, i);
   assert(g.p.x <= 1194 && g.p.y <= 615);
-  g.offer(false, false);
+  g.offer(false);
   assert.equal(new Set(g.choices).size, 3);
   const before = g.time;
   g.step(dt, i);
@@ -131,18 +193,15 @@ function hand(g: Game, s: string, t: number) {
   g.artifacts = [0, 1, 2, 3, 4, 5, 6, 7];
   const old = Math.random;
   Math.random = () => 0.1;
-  g.cast(5, g.p);
-  assert.equal(g.cd[4], 6.8);
-  assert(g.areas.some((z) => z.kind === "twin"));
-  g.cast(1, g.p);
-  assert(g.cd[4] < 6.3);
-  g.cast(3, g.p);
-  assert(g.areas.some((z) => z.kind === "meteor"));
-  zones(g, 3.1);
+  g.cast(2, g.p, 1);
+  assert.equal(g.cd[1], 5.1);
   assert(g.areas.some((z) => z.kind === "echo"));
+  g.cast(1, g.p);
+  assert(g.cd[1] < 4.6 && g.areas.some((z) => z.kind === "meteor"));
+  zones(g, 3.1);
   g.hurt(500);
   assert(g.bell && g.p.hp === 20 && g.freeze === 4);
-  assert(g.relic("throw") === 2 && g.relic("collect") === 1.65);
+  assert(g.relic("sweep") === 2 && g.relic("collect") === 1.65);
   Math.random = old;
 }
 for (let k = 0; k < 6; k++) {
@@ -176,13 +235,13 @@ function simulate(useSkills: boolean) {
     i = idle(),
     phases = new Set<number>(),
     waves = new Set<number>();
-  if (useSkills) i.held.add(1);
+  seed = 301;
   for (let frame = 0; frame < 50000; frame++) {
     if (g.status === "won" || g.status === "lost") break;
     if (g.status === "pick") {
       const pref = g.reward
         ? [2, 5, 0, 1, 7, 3, 4]
-        : [0, 9, 23, 6, 1, 7, 3, 4, 8, 12, 15];
+        : [0, 19, 27, 14, 25, 23, 22, 11, 3, 4, 8, 20, 12, 15];
       let j = 0;
       for (const id of pref)
         if (g.choices.includes(id)) {
@@ -199,13 +258,14 @@ function simulate(useSkills: boolean) {
     i.dy = Math.sign(Math.round((355 + 190 * Math.sin(a) - g.p.y) / 12));
     if (useSkills) {
       if (frame % 12 === 0) {
-        i.pressed.add(2);
-        i.pressed.add(3);
-        i.pressed.add(5);
-        i.aim = { ...(g.boss ?? g.p) };
+        if (g.cd[0] === 0 && g.charge < 0) i.pressed.add(1);
+        const aim = g.core ?? g.boss ?? g.nearest(g.p) ?? g.p;
+        i.aim = { x: aim.x, y: aim.y + 30 };
       }
-      if (frame % 420 < 130) i.held.add(4);
-      else i.held.delete(4);
+      if (g.cd[1] === 0) i.held.add(2);
+      else i.held.delete(2);
+    } else {
+      i.magic = true;
     }
     g.step(dt, i);
   }
@@ -224,87 +284,26 @@ function simulate(useSkills: boolean) {
   );
   return g;
 }
-const finish = simulate(true);
-assert.equal(finish.status, "won");
-assert(finish.level >= 13 && finish.level <= 19);
-assert(simulate(false).wave < 5);
 {
-  const g = new Game();
-  g.enemies.clear();
-  g.spawnIn = 90;
-  const i = idle();
-  i.magic = true;
-  const close = g.spawn(3, 695, 360),
-    far = g.spawn(3, 310, 360);
-  i.palm = { x: 310, y: 350 };
-  i.gesture = "单指";
-  g.hand.update(g, i, dt);
-  assert(g.shots.items[0].vx < 0 && close.hp === close.max);
-  i.gesture = "双指";
-  g.hand.update(g, i, dt);
-  assert(far.hp < far.max);
-  i.gesture = "张掌";
-  g.hand.update(g, i, dt);
-  assert.equal(g.combos, 1);
-  assert(g.guardActive && g.areas.some((z) => z.kind === "meteor"));
-  const enemyShot = g.shot(i.palm, 0, -1, 9, 110);
-  g.projectiles(dt);
-  assert.equal(enemyShot.k, 3);
-  assert.equal(g.reflects, 1);
-  g.hurt(30);
-  assert.equal(g.p.hp, 100);
-  assert.equal(g.ward, 0);
-  i.gesture = "";
-  g.hand.update(g, i, dt);
-  assert(!g.guardActive && g.hand.lanceUntil === 0);
-}
-{
-  const g = new Game();
-  g.enemies.clear();
-  g.spawnIn = 90;
-  g.drops.add({ x: 100, y: 100, xp: 100 });
-  g.remaining = 0.01;
-  g.step(dt, idle());
-  assert.equal(g.xp, 40);
-  assert.equal(g.level, 1);
-  g.enemies.clear();
-  g.spawnIn = 90;
-  g.xp = 500;
-  g.step(dt, idle());
-  assert.equal(g.level, 2);
+  const old = new Game();
+  old.shot(old.p, 0, 1, 23, 700);
+  old.shot(old.p, 0, -1, 12, 100);
+  const data = JSON.parse(JSON.stringify(old));
+  delete data.handCombat;
+  data.up = data.up.slice(0, 24);
+  data.up[14] = data.up[19] = 3;
+  const g = Game.restore(JSON.stringify(data));
+  assert.equal(g.shots.items.length, 1);
+  assert.equal(g.shots.items[0].k, -1);
+  assert.equal(g.enemies.items[0].nextTouch, 0);
+  assert.deepEqual(g.choices, [24, 25]);
   g.choose(0);
-  const restored = Game.restore(JSON.stringify(g));
-  for (let t = 0; t < 840; t++) restored.step(dt, idle());
-  assert.equal(restored.level, 2);
-  for (let t = 0; t < 70; t++) restored.step(dt, idle());
-  assert.equal(restored.level, 3);
+  assert.deepEqual(g.choices, [26, 27]);
+  g.choose(1);
+  assert.equal(g.status, "play");
 }
-{
-  const g = new Game(true);
-  const i = idle();
-  g.spawn(3, 780, 400);
-  i.gesture = "单指";
-  g.hand.update(g, i, dt);
-  i.gesture = "双指";
-  g.hand.update(g, i, dt);
-  i.gesture = "张掌";
-  g.hand.update(g, i, dt);
-  assert(!g.combos && !g.guardActive);
-}
-console.log("Targeting, parry, ward, upgrade spacing and hand toggle OK");
-{
-  const g = new Game(true),
-    i = idle(),
-    e = g.spawn(0, 640, 350);
-  i.magic = true;
-  i.gesture = "捏合";
-  i.velocity.x = 900;
-  g.hand.update(g, i, dt);
-  assert.equal(g.hand.grab, e.id);
-  i.trackingGap = true;
-  g.hand.update(g, i, dt);
-  i.trackingGap = false;
-  i.gesture = "张掌";
-  g.hand.update(g, i, dt);
-  assert.equal(e.thrown, 0);
-}
+const finish = simulate(true);
+const passive = simulate(false);
+assert(passive.wave < 5);
+assert.equal(finish.status, "won");
+assert(finish.level >= 12 && finish.level <= 20);

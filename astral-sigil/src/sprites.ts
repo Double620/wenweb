@@ -128,6 +128,40 @@ export function creature(c: C, e: Enemy, t: number) {
   c.translate(Math.round(e.x), Math.round(e.y));
   c.scale(e.vx < 0 ? -s : s, s);
   if (e.dash > 0) c.rotate(0.35);
+  if (e.k === 6 || e.k === 7) {
+    if (e.k === 6) {
+      c.fillStyle = "#e28976";
+      c.fillRect(-6, -4, 12, 8);
+      c.fillRect(-4, -6, 8, 12);
+      c.fillStyle = "#532537";
+      c.fillRect(-5, -3, 10, 6);
+      c.fillRect(-3, -5, 6, 10);
+      c.fillStyle = e.flash > 0 ? "#fff" : "#ffad71";
+      c.fillRect(-3, -2, 6, 4);
+      c.fillRect(-1, -3, 2, 6);
+      c.fillStyle = "#381724";
+      c.fillRect(-1, -2, 2, 4);
+      for (const side of [-1, 1]) {
+        c.fillStyle = "#ed7859";
+        c.fillRect(side * 5 - 1, -7, 2, 4);
+        c.fillRect(side * 6 - 1, -8, 2, 2);
+        c.fillRect(side * 6 - 1, 3, 2, 3);
+        c.fillRect(side * 3 - 1, 6, 2, 2);
+      }
+      c.fillRect(-1, -8 - Math.floor(Math.sin(t * 10)), 2, 2);
+    } else {
+      for (const s of [-1, 1]) {
+        c.save();
+        c.translate(s * 4, -s * 2);
+        c.scale(0.76, 0.8);
+        enemy[0](c, 0, 0, e.flash > 0);
+        c.restore();
+      }
+    }
+    c.restore();
+    return;
+  }
+  if (e.k === 1 && e.dash > 0) c.globalAlpha = 0.45;
   enemy[e.k](
     c,
     0,
