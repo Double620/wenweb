@@ -11,7 +11,7 @@ let detector,
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === "load") {
-      const { createTracker } = await import("./tracker-assets.js?v=1.2");
+      const { createTracker } = await import("./tracker-assets.js?v=1.3");
       detector = await createTracker(data.assets);
       self.postMessage({ type: "ready" });
     } else if (data.frame) {

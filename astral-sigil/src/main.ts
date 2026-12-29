@@ -10,6 +10,7 @@ import {
   clamp,
   arena,
 } from "./catalog";
+import { LoadingScreen } from "./loading";
 import { Camera } from "./camera";
 import { ambient } from "./ambient";
 import { draw, bones } from "./render";
@@ -49,6 +50,7 @@ const opt = { ...defaults, ...obj("settings") },
     () => opt.confirm,
     () => opt.reversed,
   );
+const loader = new LoadingScreen(cam);
 const poses = ["张掌", "握拳", "单指", "双指", "捏合"];
 type Page =
   | "home"
@@ -128,15 +130,10 @@ function home() {
       startBtn() +
       btn("lesson", "操作教学") +
       btn("settings", "游戏设置") +
-      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.2.0</small>',
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 1.3.0</small>',
   );
 }
 function calibration() {
-  if (
-    !(navigator as Navigator & { connection?: { saveData: boolean } })
-      .connection?.saveData
-  )
-    void cam.prime();
   cal = hold = 0;
   screen(
     "cal",
@@ -147,7 +144,7 @@ function calibration() {
       btn("camera", "开启摄像头", "action") +
       '</div></figure><div><em id="steps"></em><h3 id="ask"></h3><p id="tip"></p><div class="track"><i id="progress"></i></div><div class="row">识别手势<b id="pose">—</b></div><div class="row">确认进度<b id="stable">—</b></div><div class="row">识别帧率与耗时<b id="stats">—</b></div><div class="row">手掌位置<b id="coords">—</b></div><footer>' +
       btn("enter", "校准完成，进入战斗", "action") +
-      btn("early", "先开战，保留手势识别", "action") +
+      btn("direct", "跳过校准，使用手势", "action") +
       btn("skip", "跳过校准，使用键盘") +
       "</footer><small>画面仅在本机处理。WASD 移动，数字键 1–5 施法，Esc 暂停。</small></div></div></section>",
   );
@@ -163,16 +160,10 @@ function monitor(dt: number) {
       " · 确认进度 " +
       Math.floor(rec.progress * 100) +
       "%"
-    : page === "cal" &&
-        !cam.active &&
-        cam.note === "摄像头未开启" &&
-        !(navigator as Navigator & { connection?: { saveData: boolean } })
-          .connection?.saveData
-      ? cam.loading + " · 摄像头未开启"
-      : cam.note;
+    : cam.note;
   if (page !== "cal") return;
-  ui.querySelector<HTMLButtonElement>("[data-do=early]")!.hidden =
-    !cam.authorized || cal === 5;
+  ui.querySelector<HTMLButtonElement>("[data-do=direct]")!.hidden =
+    !cam.ready || cal === 5;
   const mirror = ui.querySelector<HTMLButtonElement>("[data-do=mirror]")!;
   mirror.hidden = !cam.authorized;
   mirror.textContent = opt.reversed ? "恢复镜像" : "切换镜像";
@@ -462,6 +453,19 @@ function report(final: boolean) {
   );
 }
 function action(id: string) {
+  if (loader.open) return;
+  if (id === "start" || id === "continue" || (id === "camera" && !cam.active)) {
+    loader.prepare(
+      () => proceed(id),
+      id === "camera"
+        ? undefined
+        : () => proceed(id === "start" ? "skip" : "continue"),
+    );
+    return;
+  }
+  proceed(id);
+}
+function proceed(id: string) {
   if (id === "home") home();
   if (id === "start") calibration();
   if (id === "lesson") tutorial();
@@ -488,9 +492,9 @@ function action(id: string) {
   }
   if (
     id === "skip" ||
-    id === "enter" ||
+    (id === "enter" && cam.ready && cal === 5) ||
     id === "restart" ||
-    (id === "early" && cam.authorized)
+    (id === "direct" && cam.ready)
   ) {
     if (id === "skip") cam.stop();
     run(new Game());
@@ -540,6 +544,7 @@ document.onfullscreenchange = () => {
   if (page === "settings") settings();
 };
 window.onkeydown = (e) => {
+  if (loader.open) return;
   if (e.key === "Escape" && !e.repeat) {
     if (page === "play") pause();
     else if (page === "pause") run(game);
@@ -597,6 +602,7 @@ window.onblur = () => {
   else resetInput();
 };
 window.onpagehide = () => {
+  loader.cancel();
   save();
   cam.stop();
 };
@@ -624,7 +630,7 @@ function frame(now: number) {
         : cam.note;
     if (toggle && toggle.textContent !== message) toggle.textContent = message;
   }
-  if (page === "play" || page === "lesson") {
+  if (!loader.open && (page === "play" || page === "lesson")) {
     input.dx = Number(keys.has("KeyD")) - Number(keys.has("KeyA"));
     input.dy = Number(keys.has("KeyS")) - Number(keys.has("KeyW"));
     input.gesture = cam.rec.stable;

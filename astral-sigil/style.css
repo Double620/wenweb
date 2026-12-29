@@ -6,7 +6,7 @@
 }
 @font-face {
   font-family: "Noto Sans SC";
-  src: url(./art/Noto.ttf);
+  src: url(./art/Noto.ttf?v=1.3);
   font-weight: 400;
   font-display: swap;
 }
@@ -35,6 +35,90 @@ figure {
 }
 body {
   overflow: hidden;
+}
+.loading {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: none;
+  padding: 1.25rem;
+  color: var(--paper);
+  background:
+    radial-gradient(ellipse at 50% 41%, #56437338, #0c0b15ab 50%, #090910ed 90%),
+    linear-gradient(#0f0c1bbb, #0d0b17c9), url(./art/moon.webp) 66% center/cover #100e1c;
+}
+.loading[open] {
+  display: flex;
+  overflow: auto;
+}
+.loading::backdrop { background: #0c0a11 }
+.ritual {
+  width: min(100%, 27rem);
+  margin: auto;
+  text-align: center;
+}
+.astrolabe {
+  display: block;
+  width: min(38vh, 72vw, 340px);
+  margin: 0 auto;
+  fill: none;
+  stroke: currentColor;
+  color: #edd19b;
+  background: radial-gradient(closest-side, #edaa4a21, transparent 92%);
+}
+.orbit,.epicycle { transform-box: fill-box; transform-origin: center }
+.orbit { animation: ascend 35s linear infinite }
+.epicycle { animation: ascend 14s linear infinite reverse }
+.polaris { animation: kindle 2.3s ease-in-out infinite alternate; filter: drop-shadow(0 0 9px #ffbf5e88) }
+@keyframes ascend { to { transform: rotate(360deg) } }
+@keyframes kindle { from { opacity: .63 } to { opacity: 1 } }
+.ritual h2 {
+  font: 500 min(8vw, clamp(24px, 4.5vh, 52px))/1.35 Cinzel,serif;
+  text-transform: uppercase;
+  color: #faebcf;
+  letter-spacing: .14em;
+  margin: 1vh 0 4vh;
+}
+.load-label,.load-actions { display: flex; align-items: center; justify-content: space-between }
+.load-label { font-size: .96rem; letter-spacing: .08em }
+.load-label output { font-variant-numeric: tabular-nums; color: #ffdb93 }
+.load-rail {
+  height: 3px;
+  background: #ffffff29;
+  margin: .9rem .22rem 1.35rem;
+  position: relative;
+}
+.load-rail i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--loaded);
+  background: linear-gradient(90deg, #ab8253, #ffe8b4);
+  transition: width .18s ease-out;
+  box-shadow: 0 0 10px #f1bf625e;
+}
+.load-rail i::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  background: #ffedc9;
+  box-shadow: 0 0 12px #f0ab42;
+  transform: translate(50%, -50%) rotate(45deg);
+}
+#loadNote { font-size: .84rem; color: #bbb5c9; margin-bottom: 3vh }
+.load-actions { justify-content: center; gap: 1.3rem; flex-wrap: wrap }
+.load-actions button { font-size: .9rem; padding: .45rem .15rem; border-bottom: 1px solid #d1b07a77 }
+.loading.failed .astrolabe g { animation: none }
+#loadRetry { color: #ffdc9d }
+@media (prefers-reduced-motion: reduce) {
+  .astrolabe g { animation: none }
+  .load-rail i { transition: none }
 }
 button,
 a,

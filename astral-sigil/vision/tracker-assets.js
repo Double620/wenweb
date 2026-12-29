@@ -24,10 +24,16 @@ const packedSizes = {
   "vision_wasm_internal.wasm": 2857519,
   "vision_wasm_nosimd_internal.wasm": 2853913,
 };
+const originalSizes = {
+  "hand_landmarker.task": 7819105,
+  "vision_wasm_internal.wasm": 9423986,
+  "vision_wasm_nosimd_internal.wasm": 9294247,
+};
 async function download(url, signal, progress, packed, name) {
   const total = packedSizes[name],
     count = packed ? (name === "hand_landmarker.task" ? 4 : 2) : 1;
   const size = Math.ceil(total / count);
+  const parts = new Array(count).fill(0);
   const group = new AbortController();
   const stop = () => group.abort();
   signal.addEventListener("abort", stop, { once: true });
@@ -65,11 +71,18 @@ async function download(url, signal, progress, packed, name) {
           : [];
       const read = async () => {
         const chunks = [];
+        let received = 0;
         const reader = r.body.getReader();
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          progress(value.byteLength);
+          received += value.byteLength;
+          // A retried range replaces the old part. Never count bytes twice.
+          parts[i] = Math.max(parts[i], received);
+          progress(
+            parts.reduce((a, b) => a + b, 0) /
+              (packed ? total : originalSizes[name]),
+          );
           chunks.push(value);
         }
         const blob = new Blob(chunks);
@@ -109,9 +122,7 @@ async function storeVerified(cache, key, blob) {
     /* Disk quota does not prevent recognition with verified memory. */
   }
 }
-async function readAsset(url, cache, signal, progress, report) {
-  const name = url.pathname.includes("/wasm/") ? "WASM" : "模型";
-  const phase = (text) => report(name, text);
+async function readAsset(url, cache, signal, progress) {
   const expected = digests[url.pathname.split("/").pop()];
   const key = new URL(url);
   key.searchParams.set("sha256", expected);
@@ -128,10 +139,12 @@ async function readAsset(url, cache, signal, progress, report) {
       if (existing) hit = await cache.match(existing);
     }
     if (hit) {
-      phase("校验缓存");
+      progress(0, "正在校验缓存");
       const blob = await hit.blob();
       if (await verified(await blob.arrayBuffer(), expected)) {
-        return name === "WASM" && blob.type !== "application/wasm"
+        progress(1);
+        return url.pathname.endsWith(".wasm") &&
+          blob.type !== "application/wasm"
           ? blob.slice(0, blob.size, "application/wasm")
           : blob;
       }
@@ -148,28 +161,32 @@ async function readAsset(url, cache, signal, progress, report) {
       // so a CDN can serve a previously cached copy even on slow links.
       const source = new URL(url);
       if (packed) source.pathname += ".gz";
-      phase("下载");
+      progress(0, attempt ? "正在重试下载" : "正在下载识别资源");
       const bytes = await download(
         source,
         signal,
-        progress,
+        (fraction) =>
+          progress(Math.min(1, fraction) * 0.97, "正在下载识别资源"),
         packed,
         url.pathname.split("/").pop(),
       );
-      phase("校验");
+      progress(0.98, "正在校验识别资源");
       if (!(await verified(bytes, expected)))
         throw Error("Asset checksum mismatch");
       const blob = new Blob([bytes], {
-        type: name === "WASM" ? "application/wasm" : "application/octet-stream",
+        type: url.pathname.endsWith(".wasm")
+          ? "application/wasm"
+          : "application/octet-stream",
       });
       if (cache) void storeVerified(cache, key, blob);
+      progress(1);
       return blob;
     } catch (error) {
       if (signal.aborted || attempt) throw error;
     }
   }
 }
-export async function prepareTracker(signal, progress, report = () => {}) {
+export async function prepareTracker(signal, progress) {
   const files = await FilesetResolver.forVisionTasks(
     new URL("wasm", vendor).href,
   );
@@ -185,30 +202,40 @@ export async function prepareTracker(signal, progress, report = () => {}) {
   let timer;
   const stop = () => session.abort();
   signal.addEventListener("abort", stop, { once: true });
-  const onData = (n) => {
+  const paths = [
+    new URL("hand_landmarker.task", vendor),
+    new URL(files.wasmBinaryPath),
+  ];
+  const weights = paths.map(
+    (path) => packedSizes[path.pathname.split("/").pop()],
+  );
+  const loaded = [0, 0];
+  const stages = ["", ""];
+  const watchdog = () => {
     clearTimeout(timer);
     timer = setTimeout(stop, 180000);
-    if (n) progress(n);
   };
   try {
     signal.throwIfAborted();
-    onData(0);
-    const [model, wasm] = await Promise.all([
-      readAsset(
-        new URL("hand_landmarker.task", vendor),
-        cache,
-        session.signal,
-        onData,
-        report,
+    watchdog();
+    const [model, wasm] = await Promise.all(
+      paths.map((path, i) =>
+        readAsset(path, cache, session.signal, (fraction, phase) => {
+          if (session.signal.aborted) return;
+          watchdog();
+          loaded[i] = Math.max(loaded[i], weights[i] * fraction);
+          stages[i] = phase;
+          const current =
+            stages.find((stage) => stage?.includes("下载")) ||
+            phase ||
+            stages[1 - i];
+          progress(
+            (loaded[0] + loaded[1]) / (weights[0] + weights[1]),
+            current,
+          );
+        }),
       ),
-      readAsset(
-        new URL(files.wasmBinaryPath),
-        cache,
-        session.signal,
-        onData,
-        report,
-      ),
-    ]);
+    );
     session.signal.throwIfAborted();
     return { files, model, wasm };
   } finally {

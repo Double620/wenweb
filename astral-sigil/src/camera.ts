@@ -17,45 +17,82 @@ export class Camera {
       : "正在测量";
   }
   private stream?: MediaStream;
-  private preparation?: Promise<unknown>;
-  private download?: AbortController;
-  private cached = false;
-  loading = "准备识别模型";
   get authorized() {
     return !!this.video.srcObject;
   }
-  // Preload public assets only. Video always requires an explicit click.
-  prime() {
-    if (this.preparation) return this.preparation;
-    const { signal } = (this.download = new AbortController());
-    this.loading = "准备识别模型";
-    const url = new URL("./vision/tracker-assets.js?v=1.2", document.baseURI)
-      .href;
-    let bytes = 0;
-    const task = import(/* @vite-ignore */ url)
-      .then(({ prepareTracker }) => {
-        signal.throwIfAborted();
-        return prepareTracker(signal, (n: number) => {
-          if (signal.aborted) return;
-          bytes += n;
-          this.loading = "加载模型 · " + (bytes / 1048576).toFixed(1) + " MB";
-          if (this.authorized) this.note = this.loading;
-        });
-      })
-      .then((assets) => {
-        signal.throwIfAborted();
-        this.cached = true;
-        this.loading = "模型已就绪";
-        return assets;
+  private assets?: unknown;
+  private engine?: Worker;
+  private importAttempt = 0;
+  get initialized() {
+    return !!this.engine;
+  }
+  // Build the detector before opening any camera. Only a worker's ready
+  // message completes loading. Cached bytes alone are not a usable detector.
+  async initialize(
+    signal: AbortSignal,
+    progress: (value: number, phase?: string) => void,
+  ) {
+    if (this.engine) return;
+    progress(0, "正在准备手势识别");
+    if (!this.assets) {
+      const url = new URL("./vision/tracker-assets.js?v=1.3", document.baseURI)
+        .href;
+      const moduleUrl = this.importAttempt
+        ? url + "&retry=" + this.importAttempt
+        : url;
+      const { prepareTracker } = await import(
+        /* @vite-ignore */ moduleUrl
+      ).catch((error) => {
+        this.importAttempt++;
+        throw error;
       });
-    task.catch(() => {
-      if (this.preparation === task) {
-        this.preparation = undefined;
-        this.loading = "可再次尝试加载模型";
-      }
-    });
-    this.preparation = task;
-    return task;
+      signal.throwIfAborted();
+      progress(3, "正在检查本地缓存");
+      const assets = await prepareTracker(
+        signal,
+        (fraction: number, phase?: string) => {
+          if (!signal.aborted) progress(3 + 85 * fraction, phase);
+        },
+      );
+      signal.throwIfAborted();
+      this.assets = assets;
+    }
+    progress(90, "正在启动识别引擎");
+    const worker = new Worker(
+      new URL("./vision/tracker-worker.js?v=1.3", document.baseURI),
+    );
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const cancel = () => {
+          finish();
+          reject(signal.reason);
+        };
+        signal.addEventListener("abort", cancel, { once: true });
+        const timeout = setTimeout(() => {
+          finish();
+          reject(Error("Tracker timeout"));
+        }, 75000);
+        const finish = () => {
+          clearTimeout(timeout);
+          signal.removeEventListener("abort", cancel);
+        };
+        worker.onmessage = ({ data }) => {
+          finish();
+          if (data.type === "ready") resolve();
+          else reject(Error(data.message || "Tracker unavailable"));
+        };
+        worker.onerror = () => {
+          finish();
+          reject(Error("Worker failed"));
+        };
+        worker.postMessage({ type: "load", assets: this.assets });
+      });
+      signal.throwIfAborted();
+      this.engine = worker;
+    } catch (error) {
+      worker.terminate();
+      throw error;
+    }
   }
   constructor(
     public confirm: () => number,
@@ -67,16 +104,12 @@ export class Camera {
   stop(message = "摄像头未开启") {
     this.active = this.ready = false;
     this.controller?.abort();
-    if (!this.cached) {
-      this.download?.abort();
-      this.preparation = undefined;
-    }
-
     clearInterval(this.timer);
     if (this.videoCallback)
       this.video.cancelVideoFrameCallback?.(this.videoCallback);
     this.videoCallback = this.fps = this.latency = 0;
     this.worker?.terminate();
+    this.worker = undefined;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = undefined;
     this.video.srcObject = null;
@@ -84,7 +117,7 @@ export class Camera {
     this.note = message;
   }
   async start() {
-    if (this.active) return;
+    if (this.active || !this.engine) return;
     this.active = true;
     this.note = "请在浏览器中允许摄像头访问";
     const { signal } = (this.controller = new AbortController());
@@ -92,7 +125,6 @@ export class Camera {
       if (!signal.aborted) this.stop(message);
     };
     try {
-      const preparation = this.prime();
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: "user",
@@ -112,13 +144,8 @@ export class Camera {
         fail("摄像头已断开，可使用键盘");
       await this.video.play();
       if (signal.aborted) return;
-      this.note = this.loading;
-      const assets = await preparation;
-      if (signal.aborted) return;
-      this.note = "正在启动手势识别";
-      const worker = (this.worker = new Worker(
-        new URL("./vision/tracker-worker.js?v=1.2", document.baseURI),
-      ));
+      const worker = (this.worker = this.engine);
+      this.engine = undefined;
       // Run inference on raw pixels. Only mirror the results for the selfie UI.
       const video = this.video;
       let sent = performance.now(),
@@ -179,14 +206,6 @@ export class Camera {
           return fail();
         }
         const now = performance.now();
-        if (data.type === "ready") {
-          this.ready = true;
-          this.note = "请将右手置于画面内";
-          measuredAt = now;
-          if (typeof video.requestVideoFrameCallback === "function")
-            this.videoCallback = video.requestVideoFrameCallback(onFrame);
-          return;
-        }
         busy = false;
         const age = now - data.time;
         this.latency = this.latency ? this.latency * 0.85 + age * 0.15 : age;
@@ -218,14 +237,15 @@ export class Camera {
         if (pending) send();
       };
       worker.onerror = () => fail();
-      worker.postMessage({ type: "load", assets });
+      this.ready = true;
+      this.note = "请将右手置于画面内";
+      measuredAt = performance.now();
+      if (typeof video.requestVideoFrameCallback === "function")
+        this.videoCallback = video.requestVideoFrameCallback(onFrame);
       this.timer = window.setInterval(
         () => {
           const time = performance.now();
-          if (
-            (busy || !this.ready) &&
-            time - sent > (this.ready ? 12000 : 75000)
-          )
+          if (busy && time - sent > 12000)
             return fail("识别超时，可重试或使用键盘");
           // Older browsers and detached videos that suppress video callbacks.
           if (
