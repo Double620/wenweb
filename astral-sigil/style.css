@@ -6,7 +6,7 @@
 }
 @font-face {
   font-family: "Noto Sans SC";
-  src: url(./art/Noto.ttf?v=2.2);
+  src: url(./art/Noto.ttf?v=2.3);
   font-weight: 400;
   font-display: swap;
 }
@@ -443,7 +443,7 @@ footer {
   margin:auto;
   cursor:pointer;
 }
-#showMap,#pause {
+#escort,#showMap,#pause {
   position: absolute;
   top: calc(50% - min(28.125vw, 50vh) + min(1.05vw, 1.85vh));
   right: calc(50% - min(50vw, 88.89vh) + min(2.5vw, 4.44vh));
@@ -456,6 +456,15 @@ footer {
   color:var(--gold);
 }
 #showMap:hover { color:var(--paper) }
+#escort {
+  right: calc(50% - min(50vw,88.89vh) + min(16.4vw,29.16vh));
+  color: var(--gold);
+}
+#escort[aria-pressed=true] {
+  color: #9debea;
+  box-shadow: 0 2px #9debea;
+}
+#escort:hover { color: var(--paper) }
 .pick {
   padding: 12vh 15vw;
   background: #111115ed;
@@ -527,7 +536,7 @@ footer {
   align-items: center;
   gap: 1em;
   font-size: 0.9em;
-  margin: 0.46em 0;
+  margin: 0.18em 0;
 }
 .dist i {
   height: 2px;

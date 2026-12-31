@@ -21,6 +21,7 @@ export const attacks = [
   "余痕与雷击",
   "幻影之手",
   "遗物 · 星陨",
+  "晶簇 · 冲击",
 ];
 export const monsters = [
   { name: "空壳", hp: 24, speed: 46, r: 13, hit: 9, xp: 2 },

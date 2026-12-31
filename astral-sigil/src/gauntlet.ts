@@ -142,6 +142,8 @@ export class AstralHand {
   private trailAt = 0;
   private arcAt = 0;
   guided = false;
+  assisting = false;
+  private missing = 0;
   private grip = false;
   private speed = 0;
   private lastScreen = { x: 0, y: 0 };
@@ -152,7 +154,7 @@ export class AstralHand {
     this.shape = this.ghost = undefined;
     this.queue.length = 0;
     this.lastGesture = "";
-    this.hold = this.speed = 0;
+    this.missing = this.hold = this.speed = 0;
     this.released = this.grip = false;
   }
   private strike(
@@ -209,25 +211,48 @@ export class AstralHand {
     }
   }
   update(g: Game, input: Input, dt: number) {
-    if (input.magic !== this.guided) {
+    // Wait beyond the recognizer's short dropout window. Keep a keyboard
+    // charge under player control if the camera reacquires a hand mid-cast.
+    const absent = input.magic && !input.points?.length && !g.practice;
+    this.missing = absent ? this.missing + dt : 0;
+    const assist =
+      g.escort ||
+      (absent && (this.assisting || this.missing >= 0.55)) ||
+      (this.assisting && g.charge >= 0 && g.source === "key");
+    const guided = input.magic && !assist;
+    if (guided !== this.guided || assist !== this.assisting) {
       this.reset();
-      this.guided = input.magic;
+      this.guided = guided;
+      this.assisting = assist;
       g.charge = -1;
     }
-    if (input.magic && (!input.points?.length || input.trackingGap)) {
+    if (guided && (!input.points?.length || input.trackingGap)) {
       this.shape = this.ghost = undefined;
       this.queue.length = 0;
       if (!input.trackingGap) {
-        this.reset();
+        this.grip = this.released = false;
+        this.hold = this.speed = 0;
+        this.lastGesture = "";
         g.charge = -1;
       }
       return;
     }
-    const screen = { ...(input.magic ? input.palm : input.aim) };
-    arena(screen);
     const view = g.view;
+    const screen = { ...(guided ? input.palm : input.aim) };
+    if (assist) {
+      const shielding = g.guardActive || input.pressed.has(1);
+      const target = shielding
+        ? g.p
+        : (g.nearest(g.p, 190) ?? { x: g.p.x + 76, y: g.p.y + 28 });
+      // Limit travel speed and follow the player even at the world boundary.
+      const from = this.shape?.at ?? g.p;
+      const f = Math.min(1, (dt * 490) / (dist(from, target) || 1));
+      screen.x = from.x + (target.x - from.x) * f - view.x;
+      screen.y = from.y + (target.y - from.y) * f - view.y;
+    }
+    arena(screen);
     const at = { x: screen.x + view.x, y: screen.y + view.y };
-    const s = input.magic ? input.gesture : "";
+    const s = guided ? input.gesture : "";
     if (s !== this.lastGesture) {
       this.lastGesture = s;
       this.hold = 0;
@@ -246,20 +271,20 @@ export class AstralHand {
     this.shape = project(
       at,
       1 + 0.15 * g.up[21],
-      input.magic ? input.points : undefined,
+      guided ? input.points : undefined,
       input.aspect || 4 / 3,
       key || g.charge >= 0,
     );
     this.speed = prev
       ? Math.min(
           1150,
-          input.magic
+          guided
             ? Math.hypot(input.velocity.x, input.velocity.y)
             : dist(screen, this.lastScreen) / dt,
         )
       : 0;
     this.lastScreen = screen;
-    if (!input.magic && prev && this.speed > 40)
+    if (!guided && prev && this.speed > 40)
       g.effect("trace", prev.at, 0.15, 0, at.x - prev.at.x, at.y - prev.at.y);
     this.strike(g, prev, this.shape);
     if (g.up[18]) {

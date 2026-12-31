@@ -7,6 +7,7 @@ import {
   random,
   bounds,
   shrines,
+  chests,
 } from "./world";
 import type { Game } from "./combat";
 
@@ -485,6 +486,47 @@ function glow(c: C, p: Point, r: number, color: string) {
   c.fillStyle = g;
   c.fillRect(p.x - r, p.y - r, 2 * r, 2 * r);
 }
+function chest(c: C, s: Point, opened: boolean, t: number) {
+  c.save();
+  c.translate(s.x, s.y);
+  const trim = opened ? brass[1] : brass[3];
+  oval(c, 0, 7, 37, 10, "#0c0d17af");
+  if (!opened) {
+    glow(c, { x: 0, y: -10 }, 64, "#edaa5388");
+    spark(c, 0, -47 + 4 * Math.sin(t * 3), 8, brass[4]);
+  }
+  c.scale(2, 2);
+  box(c, -13, -11, 26, 15, stone[0]);
+  box(c, -12, -9, 24, 12, brass[0]);
+  box(c, -11, -7, 22, 9, "#733c32");
+  box(c, -12, -6, 24, 2, trim);
+  box(c, -12, 1, 24, 1, brass[1]);
+  for (const x of [-10, 8]) box(c, x, -10, 2, 13, trim);
+  const lid = opened ? -19 : -13;
+  box(c, -11, lid, 22, 2, trim);
+  box(c, -13, lid + 2, 26, 5, brass[1]);
+  box(c, -10, lid + 2, 20, 4, opened ? stone[1] : "#a45c38");
+  for (const x of [-10, 8]) box(c, x, lid + 1, 2, 5, trim);
+  if (opened) box(c, -12, -12, 24, 6, stone[0]);
+  else {
+    box(c, -3, -7, 6, 6, brass[0]);
+    spark(c, 0, -4, 3, brass[4]);
+  }
+  c.restore();
+}
+function ice(c: C, b: Terrain) {
+  c.save();
+  c.translate(b.x, b.y);
+  c.scale(b.w, b.h);
+  oval(c, 0, 0, 1, 1, "#84eaff68");
+  circle(c, 0, 0, 1, "#b4faff", 0.013);
+  for (let i = 0; i < 6; i++) {
+    c.rotate(tau / 6);
+    path(c, [0, 0, 0, 0.84], "#dcffffb5", 0.018);
+    path(c, [-0.16, 0.65, 0, 0.46, 0.16, 0.65], "#dcffffb5", 0.018);
+  }
+  c.restore();
+}
 export function landscape(c: C, g: Game, v: Point) {
   const { left, right, top, bottom } = bounds,
     t = g.time;
@@ -564,6 +606,28 @@ export function landscape(c: C, g: Game, v: Point) {
       el.width * 2,
       el.height * 2,
     );
+    if (b.kind === "crystal" || b.kind === "water") {
+      const water = b.kind === "water";
+      const y = water ? b.y : b.y - 110;
+      const cd = g.cooldown(b);
+      const active = water && g.iceTime(b);
+      if (active) ice(c, b);
+      if (!cd) {
+        const hue = water ? "#9ad9ff" : "#dfb4ff";
+        glow(c, { x: b.x, y }, 35, hue + "75");
+        spark(c, b.x, y + 3 * Math.sin(t * 3), 7, hue);
+      } else {
+        c.textAlign = "center";
+        c.font = '14px "Noto Sans SC"';
+        box(c, b.x - 31, y - 15, 62, 24, "#10101dd9");
+        c.fillStyle = active ? "#b4faff" : "#ccc1d9";
+        c.fillText(
+          (active ? "冻结 " : "冷却 ") + Math.ceil(active || cd),
+          b.x,
+          y + 3,
+        );
+      }
+    }
     if (b.kind === "water") {
       for (let k = 0; k < 6; k++) {
         const f = (t * 0.45 + k * 0.31) % 1;
@@ -599,6 +663,10 @@ export function landscape(c: C, g: Game, v: Point) {
       spark(c, b.x, y - 4, 7, brass[4]);
     }
   }
+  chests.forEach((s, i) => {
+    if (Math.abs(s.x - v.x - 640) < 715 && Math.abs(s.y - v.y - 360) < 445)
+      chest(c, s, g.opened.includes(i), t);
+  });
   shrines.forEach((s, i) => {
     if (Math.abs(s.x - v.x - 640) > 820 || Math.abs(s.y - v.y - 360) > 540)
       return;

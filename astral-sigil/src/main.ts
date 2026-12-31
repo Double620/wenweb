@@ -134,7 +134,7 @@ function home() {
       startBtn() +
       btn("lesson", "操作教学") +
       btn("settings", "游戏设置") +
-      '<a href="../#home">返回主页</a></nav></section><small class="version">v 2.2.0</small>',
+      '<a href="../#home">返回主页</a></nav></section><small class="version">v 2.3.0</small>',
   );
 }
 function calibration() {
@@ -150,7 +150,7 @@ function calibration() {
       btn("enter", "校准完成，进入战斗", "action") +
       btn("direct", "跳过校准，使用手势", "action") +
       btn("skip", "使用鼠标和键盘") +
-      "</footer><small>WASD 控制人物，右手或鼠标独立移动。按 1 开盾，按住 2 聚怪，松开引爆。</small></div></div></section>",
+      "</footer><small>WASD 移动，按 H 让魔法之手自动护航。按 1 开盾，按住 2 聚怪，松开引爆。</small></div></div></section>",
   );
   ui.querySelector<HTMLButtonElement>("[data-do=enter]")!.hidden = true;
 }
@@ -232,7 +232,9 @@ function run(g: Game) {
   if (g.status === "pick") return pick();
   screen(
     "play",
-    '<button id="showMap" data-do="map">地图　M</button><button id="pause" data-do="pause" aria-label="暂停游戏">暂停</button>',
+    '<button id="escort" data-do="escort" aria-pressed="' +
+      g.escort +
+      '">护航　H</button><button id="showMap" data-do="map">地图　M</button><button id="pause" data-do="pause" aria-label="暂停游戏">暂停</button>',
   );
   save();
 }
@@ -246,6 +248,7 @@ function toggleMap() {
   if (page !== "play" || game.status !== "play") return;
   keys.clear();
   input.pressed.clear();
+  input.interact = false;
   save();
   page = "map";
   ui.querySelectorAll("button").forEach((b) => (b.hidden = true));
@@ -399,7 +402,7 @@ function tutorial() {
     "lesson",
     '<section class="sheet">' +
       header("术士手稿", "home", "返回主菜单") +
-      '<div class="lesson"><div class="lessonList"><h3>魔法之手</h3><p>用右手、鼠标或方向键扫过敌人。掌心和五指都能攻击，指尖伤害更高。挥得越快，击退越远。</p>' +
+      '<div class="lesson"><div class="lessonList"><h3>魔法之手</h3><p>用右手、鼠标或方向键扫过敌人。掌心和五指都能攻击，指尖伤害更高。战斗时放下手可自动护航，抬手接管。按 H 锁定护航，再按一次解除。</p>' +
       skills
         .map((s, i) =>
           btn(
@@ -418,7 +421,7 @@ function tutorial() {
           ),
         )
         .join("") +
-      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，按 M 查看全图。首次升级可选「并星」双发，三发后可进化。断墙能挡弹幕，手可隔墙攻击。</p><p>点击左页试法，或按 1 开盾、按住 2 聚怪。手势施法后放松手指再做下一次动作。两项技能各强化三次后可选择进化。</p><footer>' +
+      '</div><section><h3>试炼场</h3><canvas id="demo" width="1280" height="720"></canvas><p>WASD 移动，靠近青色碎片拾取经验。战斗中按 E 开箱、引爆晶簇或冻结浅水，按 M 查看全图。</p><p>点击左页试法，或按 1 开盾、按住 2 聚怪。手势施法后放松手指再做下一次动作。两项技能各强化三次后可选择进化。</p><footer>' +
       btn("camera", "开启摄像头", "action") +
       '<small id="note"></small></footer></section></div></section>',
   );
@@ -531,6 +534,15 @@ function action(id: string) {
 }
 function proceed(id: string) {
   if (id === "map") toggleMap();
+  if (id === "escort" && page === "play" && game.status === "play") {
+    game.escort = !game.escort;
+    $("escort").setAttribute("aria-pressed", String(game.escort));
+    manualHand = !game.escort && !cam.rec.tracking;
+    game.cancel();
+    input.held.clear();
+    input.pressed.clear();
+    save();
+  }
   if (id === "home") home();
   if (id === "start") calibration();
   if (id === "lesson") tutorial();
@@ -650,12 +662,21 @@ window.onkeydown = (e) => {
     return;
   }
   if (!["play", "lesson"].includes(page) || e.repeat) return;
+  if (page === "play" && e.code === "KeyH") return action("escort");
+  if (page === "play" && e.code === "KeyE") {
+    input.interact = true;
+    return;
+  }
   if (page === "play" && e.code === "KeyP") {
     pause();
     return;
   }
   if (e.code.startsWith("Arrow")) e.preventDefault();
-  if (e.code.startsWith("Arrow") || k === 1 || k === 2) manualHand = true;
+  if (
+    e.code.startsWith("Arrow") ||
+    (!game.hand.assisting && (k === 1 || k === 2))
+  )
+    manualHand = true;
   keys.add(e.code);
   if (k >= 1 && k <= 2) {
     input.held.add(k);

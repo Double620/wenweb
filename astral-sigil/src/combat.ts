@@ -17,7 +17,10 @@ import {
   resolve,
   entry,
   blocked,
-  shallow,
+  poolAt,
+  nearby,
+  chests,
+  Terrain,
   shrines,
   lineClear,
 } from "./world";
@@ -131,6 +134,7 @@ export type Input = {
   aim: Point;
   held: Set<number>;
   pressed: Set<number>;
+  interact: boolean;
   magic: boolean;
   gesture: string;
   trackingGap?: boolean;
@@ -146,6 +150,7 @@ export function idle(): Input {
     aim: { x: 640, y: 350 },
     held: new Set(),
     pressed: new Set(),
+    interact: false,
     magic: false,
     gesture: "",
     palm: { x: 640, y: 350 },
@@ -174,7 +179,7 @@ export class Game {
   areas: Zone[] = [];
   up = upgrades.map(() => 0);
   artifacts: number[] = [];
-  damage = Array(8).fill(0) as number[];
+  damage = Array(9).fill(0) as number[];
   cd = [0, 0];
   delays = [0, 0];
   auto = 0;
@@ -238,6 +243,74 @@ export class Game {
   banner = 0;
   practice = false;
   fountains: number[] = [];
+  escort = false;
+  opened: number[] = [];
+  readyAt: Record<number, number> = {};
+  lastPickup = -10;
+  pickupXP = 0;
+  gainXP(amount: number) {
+    if (!amount) return;
+    this.xp += amount;
+    this.pickupXP =
+      (this.time - this.lastPickup < 0.55 ? this.pickupXP : 0) + amount;
+    this.lastPickup = this.time;
+  }
+  cooldown(b: Terrain) {
+    return Math.max(0, (this.readyAt[b.seed] ?? 0) - this.time);
+  }
+  iceTime(b: Terrain) {
+    return Math.max(0, this.cooldown(b) - 12);
+  }
+  terrainSpeed(p: Point) {
+    const pool = poolAt(p);
+    if (!pool) return 1;
+    if (!this.iceTime(pool)) return 0.72;
+    return p === this.p ? 1.3 : 0.35;
+  }
+  get interaction() {
+    if (this.practice) return;
+    const p = this.p;
+    const index = chests.findIndex(
+      (s, i) => !this.opened.includes(i) && dist(p, s) <= 94,
+    );
+    if (index >= 0) return { kind: "chest" as const, index };
+    const block = nearby(p).find((b) =>
+      b.kind === "crystal"
+        ? Math.hypot(
+            Math.max(0, Math.abs(p.x - b.x) - b.w),
+            Math.max(0, Math.abs(p.y - b.y) - b.h),
+          ) < 80
+        : b.kind === "water" &&
+          ((p.x - b.x) / (b.w + 44)) ** 2 + ((p.y - b.y) / (b.h + 44)) ** 2 <=
+            1,
+    );
+    if (block) return { kind: block.kind, block };
+  }
+  private interact() {
+    const target = this.interaction;
+    if (!target) return;
+    if (target.kind === "chest") {
+      this.opened.push(target.index);
+      let xp = 8;
+      for (const d of this.drops.items) {
+        xp += d.xp;
+        if (dist(d, this.p) < 720) this.effect("collect", d, 0.38);
+      }
+      this.drops.clear();
+      this.gainXP(xp);
+      this.effect("ring", chests[target.index], 0.5, 100);
+      return;
+    }
+    const b = target.block;
+    if (this.cooldown(b)) return;
+    if (b.kind === "water") {
+      this.readyAt[b.seed] = this.time + 20;
+      this.effect("ice", b, 0.5, b.w);
+    } else {
+      this.readyAt[b.seed] = this.time + 15;
+      this.pulse(b, 245, 80, 8);
+    }
+  }
   get view() {
     return this.practice ? { x: 0, y: 0 } : view(this.p);
   }
@@ -288,6 +361,7 @@ export class Game {
       d.delays = [0, 0];
     }
     d.up = upgrades.map((u, i) => Math.min(d.up[i] || 0, u[2]));
+    d.damage[8] ??= 0;
     Object.assign(g, d);
     if (g.status === "play") g.evolution();
     g.confine(g.p, 12);
@@ -584,7 +658,10 @@ export class Game {
     this.streak = this.time - this.lastKill < 2 ? this.streak + 1 : 1;
     this.lastKill = this.time;
     this.best = Math.max(this.best, this.streak);
-    if (e.k !== 5) this.drops.add({ x: e.x, y: e.y, xp: monsters[e.k].xp });
+    if (e.k !== 5) {
+      this.drops.add({ x: e.x, y: e.y, xp: monsters[e.k].xp });
+      this.effect("drop", e, 0.4, 28);
+    }
     if (Math.random() < this.up[23] * 0.05)
       this.p.hp = Math.min(this.p.max, this.p.hp + 3);
     if (e.k === 5 && this.status === "play") {
@@ -687,13 +764,15 @@ export class Game {
     return true;
   }
   control(input: Input, dt: number) {
+    if (input.interact) this.interact();
+    input.interact = false;
     const p = this.p,
       mag = Math.hypot(input.dx, input.dy) || 1,
       acc = 1 - Math.exp(-dt * 18),
       speed =
         193 *
         (1 + 0.1 * this.up[2]) *
-        (!this.practice && shallow(p) ? 0.72 : 1);
+        (this.practice ? 1 : this.terrainSpeed(p));
     p.vx += ((input.dx / mag) * speed - p.vx) * acc;
     p.vy += ((input.dy / mag) * speed - p.vy) * acc;
     p.x += p.vx * dt;
@@ -879,9 +958,9 @@ export class Game {
     for (const d of this.drops.items) {
       const r = dist(d, this.p);
       if (r < 19) {
-        this.xp += d.xp;
+        this.gainXP(d.xp);
         d.xp = 0;
-        this.effect("spark", d, 0.22, 10);
+        this.effect("collect", d, 0.22);
       } else if (r < radius) {
         const f = Math.min(1, (dt * (245 + 320 * (1 - r / radius))) / r);
         d.x += (this.p.x - d.x) * f;

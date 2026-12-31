@@ -10,6 +10,16 @@ export const shrines = [
   { x: 640, y: -1890 },
   { x: 640, y: 2610 },
 ];
+// Along the open avenues, away from the four healing springs.
+export const chests = [
+  { x: home.x - 245, y: home.y + 54 },
+  ...shrines.flatMap((s) =>
+    [0.48, 1.33].map((f) => ({
+      x: Math.round(home.x + (s.x - home.x) * f),
+      y: Math.round(home.y + (s.y - home.y) * f),
+    })),
+  ),
+];
 export function region(x: number, y: number) {
   const dx = x - home.x,
     dy = y - home.y;
@@ -130,12 +140,15 @@ for (let j = -10; j <= 10; j++)
 export function nearby(p: Point) {
   return cells.get(cell(p.x, p.y)) ?? empty;
 }
-export function shallow(p: Point) {
-  return nearby(p).some(
+export function poolAt(p: Point) {
+  return nearby(p).find(
     (b) =>
       b.kind === "water" &&
       ((p.x - b.x) / b.w) ** 2 + ((p.y - b.y) / b.h) ** 2 < 1,
   );
+}
+export function shallow(p: Point) {
+  return !!poolAt(p);
 }
 export function blocked(p: Point, r = 0) {
   return (

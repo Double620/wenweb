@@ -9,6 +9,7 @@ import {
   terrain,
   shallow,
   shrines,
+  chests,
   route,
 } from "../src/world";
 import { Game, idle } from "../src/combat";
@@ -516,3 +517,138 @@ const passive = simulate(false);
 assert(passive.wave < 5);
 assert.equal(finish.status, "won");
 assert(finish.level >= 12 && finish.level <= 20);
+
+// Terrain and chest state belong to a run, including after a save round-trip.
+{
+  const g = new Game(),
+    i = idle();
+  g.enemies.clear();
+  const use = (game: Game) => {
+    i.interact = true;
+    game.control(i, dt);
+    assert(!i.interact);
+  };
+  use(g);
+  assert.equal(g.xp, 0);
+  for (const s of chests) {
+    assert(!blocked(s, 12) && !shallow(s));
+    Object.assign(g.p, s);
+    assert.equal(g.interaction?.kind, "chest");
+  }
+  g.drops.add({ x: home.x, y: home.y, xp: 7 });
+  g.drops.add({ x: home.x - 4000, y: home.y, xp: 2 });
+  use(g);
+  assert.equal(g.pickupXP, 17);
+  assert.equal(g.drops.items.length, 0);
+  const after = Game.restore(JSON.stringify(g));
+  use(after);
+  assert.equal(after.xp, 17);
+  assert.equal(after.opened.length, 1);
+  const water = terrain.find((b) => b.kind === "water")!;
+  Object.assign(after.p, water);
+  const enemy = after.spawn(0, water.x + 35, water.y);
+  assert.equal(after.terrainSpeed(enemy), 0.72);
+  use(after);
+  assert.equal(after.terrainSpeed(after.p), 1.3);
+  assert.equal(after.terrainSpeed(enemy), 0.35);
+  after.time += 8;
+  use(after);
+  assert.equal(after.terrainSpeed(after.p), 0.72);
+  assert.equal(after.cooldown(water), 12);
+  after.time += 12;
+  use(after);
+  const resumed = Game.restore(JSON.stringify(after));
+  assert.equal(resumed.iceTime(water), 8);
+  assert.equal(new Game().cooldown(water), 0);
+  const crystal = terrain.find((b) => b.kind === "crystal")!;
+  i.aim = { x: 120, y: 130 };
+  resumed.p.x = crystal.x - crystal.w - 35;
+  resumed.p.y = crystal.y;
+  const near = resumed.spawn(0, crystal.x - 140, crystal.y);
+  const far = resumed.spawn(0, crystal.x - 350, crystal.y);
+  use(resumed);
+  assert(near.hp <= 0 && far.hp === far.max);
+  assert.equal(resumed.damage[8], near.max);
+  const second = resumed.spawn(0, near.x, near.y);
+  use(resumed);
+  assert.equal(second.hp, second.max);
+  resumed.time += 15;
+  use(resumed);
+  assert(second.hp <= 0);
+}
+{
+  const g = new Game(),
+    i = idle();
+  g.enemies.clear();
+  const enemy = g.spawn(0, home.x + 130, home.y);
+  g.hit(enemy, 90, 0);
+  assert.equal(g.drops.items[0].xp, 2);
+  assert.equal(g.xp, 0);
+  g.p.x = enemy.x;
+  g.step(dt, i);
+  assert.equal(g.xp, 2);
+  assert.equal(g.pickupXP, 2);
+  g.gainXP(3);
+  assert.equal(g.pickupXP, 5);
+  g.time += 1;
+  g.gainXP(4);
+  assert.equal(g.pickupXP, 4);
+  const data = JSON.parse(JSON.stringify(g));
+  for (const k of ["lastPickup", "pickupXP", "escort", "readyAt", "opened"])
+    delete data[k];
+  data.damage.pop();
+  const old = Game.restore(JSON.stringify(data));
+  assert.equal(old.damage[8], 0);
+  assert(!old.escort && !old.opened.length);
+  assert.equal(old.xp, 9);
+}
+{
+  const g = new Game(),
+    i = idle();
+  g.enemies.clear();
+  g.auto = 500;
+  const frames = (n: number) => {
+    for (let j = 0; j < n; j++) {
+      g.time += dt;
+      g.control(i, dt);
+    }
+  };
+  i.magic = true;
+  i.points = pose("单指");
+  i.palm = { x: 175, y: 360 };
+  frames(1);
+  i.points = [];
+  frames(10);
+  assert(!g.hand.assisting && !g.hand.shape);
+  const far = g.spawn(0, 395, 360);
+  const near = g.spawn(3, 780, 360);
+  frames(60);
+  assert(g.hand.assisting && !g.hand.guided);
+  assert(near.hp < near.max && far.hp === far.max);
+  i.held.add(2);
+  frames(8);
+  i.points = pose("单指");
+  frames(4);
+  assert(g.charge > 0 && g.hand.assisting);
+  i.held.clear();
+  frames(2);
+  assert(g.cd[1] > 0 && g.hand.guided && !g.hand.assisting);
+  assert.equal(g.hand.shape!.at.x, i.palm.x);
+  assert.equal(far.hp, far.max, "handoff must not sweep across the map");
+  g.escort = true;
+  i.gesture = "张掌";
+  frames(20);
+  assert(g.hand.assisting && !g.guardActive);
+  i.pressed.add(1);
+  frames(30);
+  assert(g.guardActive && dist(g.guardPoint, g.p) < 1);
+  assert(Game.restore(JSON.stringify(g)).escort);
+  g.escort = false;
+  i.magic = false;
+  i.aim.x = 250;
+  frames(1);
+  assert.equal(g.hand.shape!.at.x, 250);
+}
+console.log(
+  "Chests, crystal bursts, ice, XP, old saves and escort handoffs OK",
+);

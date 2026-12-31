@@ -14,7 +14,7 @@ import {
 } from "./catalog";
 import { Game } from "./combat";
 import { landscape } from "./landscape";
-import { region, names, shallow } from "./world";
+import { region, names, poolAt } from "./world";
 import { digits, palmOutline, Shape } from "./gauntlet";
 import { player, creature, icons } from "./sprites";
 import type { Camera } from "./camera";
@@ -217,6 +217,76 @@ arena.onload = () => {
   c.fillRect(0, 0, 1280, 61);
   c.fillRect(0, 654, 1280, 66);
 };
+const mint = "#73ffcd";
+function shard(c: C, x: number, y: number, xp: number, t: number) {
+  const r = xp >= 10 ? 11 : xp >= 5 ? 9 : 7;
+  const wave = Math.sin(t * 3.5 + x * 0.06);
+  y += wave * 2;
+  ring(c, { x, y }, r + 5 + wave, "#57ffc746", 3);
+  c.beginPath();
+  c.moveTo(x, y - r - 3);
+  c.lineTo(x + r, y - 1);
+  c.lineTo(x, y + r + 3);
+  c.lineTo(x - r, y - 1);
+  c.closePath();
+  c.fillStyle = "#18b797";
+  c.fill();
+  c.lineWidth = 4;
+  c.strokeStyle = "#071922";
+  c.stroke();
+  c.lineWidth = 1.6;
+  c.strokeStyle = mint;
+  c.stroke();
+  c.fillStyle = "#a0ffce";
+  c.beginPath();
+  c.moveTo(x, y - r - 2);
+  c.lineTo(x, y + 3);
+  c.lineTo(x - r + 1, y - 1);
+  c.fill();
+  star(c, x, y - 3, 3, "#edfff8");
+  if (xp >= 5) {
+    text(c, x + 1, y - r - 7, xp + " XP", 13, dark, "center");
+    text(c, x, y - r - 8, xp + " XP", 13, mint, "center");
+  }
+}
+function interactionHint(c: C, g: Game) {
+  const target = g.interaction;
+  if (!target) return;
+  let color = light;
+  let message = "开启宝箱  ·  经验 +8 并收取全部碎片";
+  let cd = 0;
+  if (target.kind !== "chest") {
+    const b = target.block;
+    cd = Math.ceil(g.cooldown(b));
+    if (b.kind === "crystal") {
+      color = "#e1b5ff";
+      message = cd
+        ? "晶簇  ·  冷却 " + cd + " 秒"
+        : "引爆晶簇  ·  对附近敌人造成 80 点伤害";
+    } else {
+      color = "#aeeaff";
+      const ice = Math.ceil(g.iceTime(b));
+      const slow = poolAt(g.p) ? "浅水减速 28%" : "冻结浅水";
+      if (ice) message = "冰面 " + ice + " 秒  ·  人物加速 30%，敌人减速 65%";
+      else if (cd) message = slow + "  ·  冷却 " + cd + " 秒";
+      else message = slow + "  ·  冻结 8 秒，加速并减慢敌人";
+    }
+  }
+  c.font = '16px "Noto Sans SC"';
+  const width = Math.ceil(c.measureText(message).width) + (cd ? 36 : 72);
+  const left = 640 - width / 2;
+  const y = g.p.y - g.view.y > 555 ? 106 : 612;
+  c.fillStyle = "#0e0d19f0";
+  c.fillRect(left, y - 20, width, 40);
+  line(c, left, y - 20, left + width, y - 20, color + "99");
+  line(c, left, y + 20, left + width, y + 20, color + "99");
+  if (!cd) {
+    c.fillStyle = color;
+    c.fillRect(left + 12, y - 12, 24, 24);
+    text(c, left + 24, y + 6, "E", 16, dark, "center");
+  }
+  text(c, left + (cd ? 18 : 50), y + 6, message, 16, color);
+}
 export function draw(c: C, g: Game, camera: Camera, opt: Options) {
   const t = g.time,
     p = g.p,
@@ -280,11 +350,11 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     }
   }
   for (const d of g.drops.items) {
-    c.fillStyle = "#775d40";
-    c.fillRect(d.x - 4, d.y - 3, 8, 7);
-    c.fillStyle = gold;
-    c.fillRect(d.x - 2, d.y - 6, 4, 12);
-    star(c, d.x, d.y, 2, paper);
+    if (
+      Math.abs(d.x - view.x - 640) < 680 &&
+      Math.abs(d.y - view.y - 360) < 390
+    )
+      shard(c, d.x, d.y, d.xp, t);
   }
   for (const e of g.enemies.items) {
     if (
@@ -418,6 +488,13 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
           "center",
         );
       }
+    } else if (f.kind === "drop" || f.kind === "ice") {
+      ring(c, f, 8 + q * f.r, f.kind === "drop" ? mint : "#aeecff", 2);
+    } else if (f.kind === "collect") {
+      const x = f.x + (p.x - f.x) * q,
+        y = f.y + (p.y - f.y) * q;
+      line(c, x, y, x + (p.x - x) * 0.18, y + (p.y - y) * 0.18, mint, 2);
+      star(c, x, y, 6, mint);
     } else if (f.kind === "trace") {
       line(c, f.x, f.y, f.x + f.vx, f.y + f.vy, "#f4db9866", 3);
     } else if (f.kind === "dust") {
@@ -470,8 +547,24 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
   c.fillRect(0, 654, 1280, 66);
   line(c, 0, 60, 1280, 60, "#73624885");
   line(c, 0, 654, 1280, 654, "#73624885");
-  text(c, 330, 35, names[region(p.x, p.y)], 16, light);
-  if (shallow(p)) text(c, 420, 35, "浅水减速", 14, "#a3cde7");
+  interactionHint(c, g);
+  text(c, 446, 35, names[region(p.x, p.y)], 16, light, "center");
+  text(c, 295, 35, "经验 " + g.xp + " / " + g.need, 15, mint);
+  const age = t - g.lastPickup;
+  if (age < 0.95) {
+    const x = p.x - view.x,
+      y = p.y - view.y + (p.y - view.y < 155 ? 62 : -48) - age * 23;
+    c.globalAlpha = clamp((0.95 - age) * 3);
+    const msg = "+" + g.pickupXP + " XP";
+    c.font = 'bold 18px "Noto Sans SC"';
+    c.textAlign = "center";
+    c.lineWidth = 4;
+    c.strokeStyle = "#081424";
+    c.strokeText(msg, x, y);
+    c.fillStyle = mint;
+    c.fillText(msg, x, y);
+    c.globalAlpha = 1;
+  }
   // Point to off-screen threats even after the player has left the boss arena.
   const target = g.core ?? g.boss;
   if (target) {
@@ -499,8 +592,8 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
   text(c, 274, 26, "等级 " + pad(g.level), 14, light, "right");
   line(c, 35, 38, 274, 38, "#4b4756", 6);
   line(c, 35, 38, 35 + (239 * p.hp) / p.max, 38, gold, 6);
-  line(c, 35, 48, 274, 48, "#4b4756", 2);
-  line(c, 35, 48, 35 + 239 * clamp(g.xp / g.need), 48, paper, 2);
+  line(c, 35, 48, 274, 48, "#314854", 4);
+  line(c, 35, 48, 35 + 239 * clamp(g.xp / g.need), 48, mint, 4);
   text(c, 635, 34, "第 " + pad(g.wave) + " 波   /   10", 17, light, "right");
   text(c, 658, 35, clock(Math.ceil(g.remaining)), 23);
   const cannon = g.up[30] > 0,
@@ -589,7 +682,9 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
       c,
       x + 25,
       710,
-      defense ? "张掌  /  1  ·  拦截敌弹" : "握拳  /  按住 2  ·  松开引爆",
+      defense
+        ? (g.hand.assisting ? "" : "张掌  /  ") + "1  ·  拦截敌弹"
+        : (g.hand.assisting ? "" : "握拳  /  ") + "按住 2  ·  松开引爆",
       13,
       smoke,
     );
@@ -608,11 +703,15 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     c,
     1246,
     684,
-    camera.ready && opt.hand && g.hand.guided
-      ? rec.tracking
-        ? rec.stable || "正在识别"
-        : "等待右手"
-      : "鼠标或方向键控手",
+    g.hand.assisting
+      ? g.escort
+        ? "护航已锁定"
+        : "自动护航"
+      : camera.ready && opt.hand && g.hand.guided
+        ? rec.tracking
+          ? rec.stable || "正在识别"
+          : "等待右手"
+        : "鼠标或方向键控手",
     16,
     light,
     "right",
@@ -621,15 +720,19 @@ export function draw(c: C, g: Game, camera: Camera, opt: Options) {
     c,
     1246,
     706,
-    camera.ready && opt.hand && g.hand.guided
-      ? rec.tracking
-        ? camera.stats
-        : "追踪暂停"
-      : "WASD 移动   /   ESC 暂停",
+    g.hand.assisting
+      ? g.escort
+        ? "按 H 解除  /  1 开盾  2 聚怪"
+        : "抬手接管  /  按 H 锁定"
+      : camera.ready && opt.hand && g.hand.guided
+        ? rec.tracking
+          ? camera.stats
+          : "追踪暂停"
+        : "WASD 移动   /   ESC 暂停",
     13,
     smoke,
     "right",
   );
-  if (camera.ready && opt.hand && opt.bones)
+  if (camera.ready && opt.hand && opt.bones && g.hand.guided)
     bones(c, rec.points, { x: 1062, y: 683 }, 105, 76);
 }

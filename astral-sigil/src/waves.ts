@@ -1,5 +1,5 @@
 import type { Game, Enemy } from "./combat";
-import { entry, route, shallow, lineClear } from "./world";
+import { entry, route, lineClear } from "./world";
 import { angle, clamp, dist, monsters, rand, tau } from "./catalog";
 // Lock each attack to the position shown by its warning. Turning beats the prediction.
 function ambush(g: Game) {
@@ -47,7 +47,7 @@ export function wave(g: Game, dt: number) {
     // banked until the next choice window instead of chaining menus.
     let missed = 0;
     for (const d of g.drops.items) missed += d.xp;
-    g.xp += Math.floor(missed * 0.4);
+    g.gainXP(Math.floor(missed * 0.4));
     g.nextRaid = 17;
     g.drops.clear();
     g.enemies.clear();
@@ -191,7 +191,7 @@ export function think(g: Game, e: Enemy, dt: number) {
   if (e.stun > 0) return;
   e.timer -= dt;
   let speed = m.speed * (1.16 + g.wave * 0.04);
-  if (shallow(e)) speed *= 0.72;
+  speed *= g.terrainSpeed(e);
   if (r > 510) speed *= k === 5 ? 4.8 : 1.55;
   if (e.chill > g.time) speed *= 0.6;
   if (k === 6 && r < e.r + 20) {
